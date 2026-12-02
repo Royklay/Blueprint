@@ -1,20 +1,48 @@
-/* Load Tailwind CSS into our project */
 @import "tailwindcss";
 
-
-/* Allow Tailwind dark: classes to follow our selected theme */
+/* Tell Tailwind how to detect our selected dark theme */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+/* Default Light Mode colours */
+:root {
+  color-scheme: light;
 
+  --background: #FBF8F5;
+  --surface: #FFFFFF;
+  --surface-elevated: #F5EFE8;
+  --text: #1A1410;
+  --text-secondary: #4E4239;
+  --border: #D5C7BA;
+  --primary: #8A5A32;
+  --primary-hover: #C89B6E;
+}
 
-/* Set the default appearance of the whole website */
+/* Dark Mode colours */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --background: #0B0D10;
+  --surface: #12151A;
+  --surface-elevated: #1A1E24;
+  --text: #F5ECE2;
+  --text-secondary: #D5C7BA;
+  --border: #2E333D;
+  --primary: #C89B6E;
+  --primary-hover: #DFB892;
+}
+
+/* Basic website styles */
 body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
   font-family: Arial, Helvetica, sans-serif;
-  background-color: #f8fafc;
-  color: #0f172a;
+
+  /* Read the colours from the selected theme */
+  background-color: var(--background);
+  color: var(--text);
+
+  transition: background-color 0.2s, color 0.2s;
 }
 
 /* Make buttons show a pointer when hovered */
@@ -22,7 +50,7 @@ button {
   cursor: pointer;
 }
 
-/* Make images fit inside their containers */
+/* Keep images within their containers */
 img {
   max-width: 100%;
 }
