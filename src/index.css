@@ -1,6 +1,12 @@
 /* Load Tailwind CSS into our project */
 @import "tailwindcss";
 
+
+/* Allow Tailwind dark: classes to follow our selected theme */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+
+
 /* Set the default appearance of the whole website */
 body {
   margin: 0;
