@@ -1,21 +1,25 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-
-// Import BrowserRouter to enable page navigation
 import { BrowserRouter } from 'react-router-dom'
 
-// Import our main application
+// Import the theme provider
+import { ThemeProvider } from './features/theme/ThemeContext'
+
+// Import the main application
 import App from './App'
 
-// Import our global styles
+// Import global CSS
 import './index.css'
 
-// Render the application inside the HTML root element
+// Render Blueprint
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    {/* BrowserRouter makes routing available throughout Blueprint */}
-    <BrowserRouter>
-      <App />
-    </BrowserRouter>
+    {/* Make the theme available throughout the application */}
+    <ThemeProvider>
+      {/* Enable navigation between pages */}
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
+    </ThemeProvider>
   </React.StrictMode>
 )
