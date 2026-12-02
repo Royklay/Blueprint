@@ -1,6 +1,9 @@
 import { Routes, Route } from 'react-router-dom'
 
-// Import our page components
+// Import our shared public layout
+import PublicLayout from './layouts/PublicLayout'
+
+// Import page components
 import HomePage from './pages/HomePage'
 import ExploreBuildings from './pages/ExploreBuildings'
 import LoginRegister from './pages/LoginRegister'
@@ -9,17 +12,31 @@ import LoginRegister from './pages/LoginRegister'
 function App() {
   return (
     <Routes>
-      {/* Public home page */}
-      <Route path="/" element={<HomePage />} />
 
-      {/* Login and registration page */}
+      {/* Pages that share the public Navbar and Footer */}
+      <Route element={<PublicLayout />}>
+
+        {/* Public home page */}
+        <Route path="/" element={<HomePage />} />
+
+        {/* Building exploration page */}
+        <Route path="/explore" element={<ExploreBuildings />} />
+
+      </Route>
+
+      {/* Login page has its own layout */}
       <Route path="/login" element={<LoginRegister />} />
 
-      {/* Building exploration page */}
-      <Route path="/explore" element={<ExploreBuildings />} />
+      {/* Display this page when a route does not exist */}
+      <Route
+        path="*"
+        element={
+          <div className="min-h-screen flex items-center justify-center">
+            <h1 className="text-2xl font-bold">404 - Page Not Found</h1>
+          </div>
+        }
+      />
 
-      {/* Page displayed when a route does not exist */}
-      <Route path="*" element={<h1>404 - Page Not Found</h1>} />
     </Routes>
   )
 }
