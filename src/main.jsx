@@ -1,10 +1,21 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import './index.css'
-import App from './App.jsx'
+import React from 'react'
+import ReactDOM from 'react-dom/client'
 
-createRoot(document.getElementById('root')).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+// Import BrowserRouter to enable page navigation
+import { BrowserRouter } from 'react-router-dom'
+
+// Import our main application
+import App from './App'
+
+// Import our global styles
+import './index.css'
+
+// Render the application inside the HTML root element
+ReactDOM.createRoot(document.getElementById('root')).render(
+  <React.StrictMode>
+    {/* BrowserRouter makes routing available throughout Blueprint */}
+    <BrowserRouter>
+      <App />
+    </BrowserRouter>
+  </React.StrictMode>
 )
