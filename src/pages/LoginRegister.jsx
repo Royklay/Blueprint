@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import Navbar from '../components/Navbar'
 import {
   Map,
   ArrowLeft,
@@ -48,7 +49,7 @@ function LoginRegister() {
     <div className="min-h-screen bg-[var(--background)]">
 
       {/* Header */}
-      <header className="bg-[#0B0D10] text-white border-b border-[#2E333D]">
+      <Navbar className="bg-[#0B0D10] text-white border-b border-[#2E333D]">
         <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
 
           <Link to="/" className="flex items-center gap-3">
@@ -70,7 +71,7 @@ function LoginRegister() {
           </Link>
 
         </div>
-      </header>
+      </Navbar>
 
       {/* Authentication content */}
       <main className="max-w-5xl mx-auto px-6 py-12 flex items-center justify-center">
