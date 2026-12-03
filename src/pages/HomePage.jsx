@@ -111,15 +111,7 @@ function HomePage() {
 
             </div>
 
-            {/* Small image caption */}
-            <div className="absolute bottom-4 left-4 bg-black/75 text-white px-4 py-3 rounded-lg">
-              <p className="text-xs text-white/70">
-                BLUEPRINT PLATFORM
-              </p>
-              <p className="font-semibold text-sm">
-                Building exploration made easier
-              </p>
-            </div>
+            
 
           </div>
 
