@@ -45,7 +45,7 @@ function Navbar() {
         <div className="hidden lg:flex items-center gap-6">
           <NavLink to="/" className={linkStyle}>Home</NavLink>
           <NavLink to="/explore" className={linkStyle}>Explore Buildings</NavLink>
-          <NavLink to="/navigation" className={linkStyle}>2D Navigation</NavLink>
+          <NavLink to="/2d-navigation" className={linkStyle}>2D Navigation</NavLink>
           <NavLink to="/3d-explorer" className={linkStyle}>3D Explorer</NavLink>
           <NavLink to="/ask-blueprint" className={linkStyle}>Ask Blueprint</NavLink>
           <NavLink to="/technical-plans" className={linkStyle}>Technical Plans</NavLink>
