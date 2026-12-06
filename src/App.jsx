@@ -1,5 +1,6 @@
 import AdminDashboard from './pages/AdminDashboard'
 import BuildingManagement from './pages/BuildingManagement'
+import UploadFloorPlans from './pages/UploadFloorPlans'
 import { Routes, Route } from 'react-router-dom'
 
 // Import our shared public layout
@@ -44,6 +45,9 @@ function App() {
 
       {/* Display admin management route */}
       <Route path="/building-management" element={<BuildingManagement/>}/>
+
+      {/* Display upload plans route */}
+      <Route path="/upload-plans" element={<UploadFloorPlans/>}/>
 
     </Routes>
   )
