@@ -2,6 +2,7 @@ import AdminDashboard from './pages/AdminDashboard'
 import BuildingManagement from './pages/BuildingManagement'
 import UploadFloorPlans from './pages/UploadFloorPlans'
 import FloorNavigation from './pages/FloorNavigation'
+import ThreeDExplorer from './pages/ThreeDExplorer'
 import { Routes, Route } from 'react-router-dom'
 
 // Import our shared public layout
@@ -52,6 +53,9 @@ function App() {
 
       {/* Display navigation route */}
       <Route path="/2d-navigation" element={<FloorNavigation/>}/>
+
+      {/* Display 3d navigation route */}
+      <Route path="/3d-explorer" element={<ThreeDExplorer/>}/>
 
     </Routes>
   )
