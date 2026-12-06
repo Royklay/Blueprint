@@ -1,6 +1,7 @@
 import AdminDashboard from './pages/AdminDashboard'
 import BuildingManagement from './pages/BuildingManagement'
 import UploadFloorPlans from './pages/UploadFloorPlans'
+import FloorNavigation from './pages/FloorNavigation'
 import { Routes, Route } from 'react-router-dom'
 
 // Import our shared public layout
@@ -48,6 +49,9 @@ function App() {
 
       {/* Display upload plans route */}
       <Route path="/upload-plans" element={<UploadFloorPlans/>}/>
+
+      {/* Display navigation route */}
+      <Route path="/2d-navigation" element={<FloorNavigation/>}/>
 
     </Routes>
   )
