@@ -4,6 +4,7 @@ import UploadFloorPlans from './pages/UploadFloorPlans'
 import FloorNavigation from './pages/FloorNavigation'
 import ThreeDExplorer from './pages/ThreeDExplorer'
 import AskBlueprint from './pages/AskBlueprint'
+import TechnicalPlans from './pages/TechnicalPlans'
 import { Routes, Route } from 'react-router-dom'
 
 // Import our shared public layout
@@ -60,6 +61,9 @@ function App() {
 
       {/* Display AskBlueprint route */}
       <Route path="/ask-blueprint" element={<AskBlueprint/>}/>
+
+      {/* Display technicalplans route */}
+      <Route path="/technical-plans" element={<TechnicalPlans/>}/>
 
     </Routes>
   )
