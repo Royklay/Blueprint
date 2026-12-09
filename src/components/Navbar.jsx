@@ -1,19 +1,62 @@
+import { useEffect, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
-import { Menu, X, Map, Moon, Sun } from 'lucide-react'
-import { useState } from 'react'
+import { Menu, X, Map, Moon, Sun, LogOut } from 'lucide-react'
 
-// Import our theme hook
 import { useTheme } from '../features/theme/ThemeContext'
+import { useAuth } from '../features/authentication/AuthContext'
+import { db } from '../firebase/firebase'
+import { doc, getDoc } from 'firebase/firestore'
 
 function Navbar() {
-
-  // Store whether the mobile menu is open
   const [menuOpen, setMenuOpen] = useState(false)
+  const [role, setRole] = useState(null)
 
-  // Get the current theme and theme switching function
   const { theme, toggleTheme } = useTheme()
+  const { user, logout } = useAuth()
 
-  // Shared styling for navigation links
+  // Get the logged-in user's role from Firestore.
+  useEffect(() => {
+    let isMounted = true
+
+    async function getUserRole() {
+      if (!user) {
+        setRole(null)
+        return
+      }
+
+      try {
+        const userDocument = await getDoc(doc(db, 'users', user.uid))
+
+        if (isMounted && userDocument.exists()) {
+          setRole(userDocument.data().role)
+        }
+      } catch (error) {
+        console.error('Could not load user role:', error)
+        if (isMounted) setRole(null)
+      }
+    }
+
+    getUserRole()
+
+    return () => {
+      isMounted = false
+    }
+  }, [user])
+
+  // Sign out the current user.
+  async function handleLogout() {
+    try {
+      await logout()
+      setMenuOpen(false)
+    } catch (error) {
+      console.error('Logout failed:', error)
+    }
+  }
+
+  const displayName =
+    user?.displayName || user?.email?.split('@')[0] || 'User'
+
+  // Shared styling for navigation links.
   const linkStyle = ({ isActive }) =>
     `text-sm font-medium transition-colors ${
       isActive
@@ -51,10 +94,9 @@ function Navbar() {
           <NavLink to="/technical-plans" className={linkStyle}>Technical Plans</NavLink>
         </div>
 
-        {/* Theme and account buttons */}
+        {/* Desktop theme and account buttons */}
         <div className="hidden lg:flex items-center gap-3">
 
-          {/* Switch between light and dark mode */}
           <button
             onClick={toggleTheme}
             aria-label="Switch website theme"
@@ -63,19 +105,46 @@ function Navbar() {
             {theme === 'light' ? <Moon size={19} /> : <Sun size={19} />}
           </button>
 
-          <Link
-            to="/login"
-            className="text-sm font-medium px-4 py-2 rounded-lg border border-[var(--border)] hover:bg-[var(--surface-elevated)]"
-          >
-            Sign In
-          </Link>
+          {user ? (
+            <>
+              <span className="text-sm text-[var(--text-secondary)]">
+                Hi, {displayName}
+              </span>
 
-          <Link
-            to="/login"
-            className="text-sm font-semibold px-4 py-2 rounded-lg bg-[var(--primary)] text-white hover:opacity-90"
-          >
-            Get Started
-          </Link>
+              {role === 'professional' && (
+                <Link
+                  to="/admin"
+                  className="text-sm font-semibold px-4 py-2 rounded-lg bg-[var(--primary)] text-white hover:opacity-90"
+                >
+                  Admin Dashboard
+                </Link>
+              )}
+
+              <button
+                onClick={handleLogout}
+                className="flex items-center gap-2 text-sm font-medium px-4 py-2 rounded-lg border border-[var(--border)] hover:bg-[var(--surface-elevated)]"
+              >
+                <LogOut size={16} />
+                Sign Out
+              </button>
+            </>
+          ) : (
+            <>
+              <Link
+                to="/login"
+                className="text-sm font-medium px-4 py-2 rounded-lg border border-[var(--border)] hover:bg-[var(--surface-elevated)]"
+              >
+                Sign In
+              </Link>
+
+              <Link
+                to="/login"
+                className="text-sm font-semibold px-4 py-2 rounded-lg bg-[var(--primary)] text-white hover:opacity-90"
+              >
+                Get Started
+              </Link>
+            </>
+          )}
         </div>
 
         {/* Mobile menu controls */}
@@ -111,7 +180,7 @@ function Navbar() {
             Explore Buildings
           </NavLink>
 
-          <NavLink to="/navigation" className={linkStyle} onClick={() => setMenuOpen(false)}>
+          <NavLink to="/2d-navigation" className={linkStyle} onClick={() => setMenuOpen(false)}>
             2D Navigation
           </NavLink>
 
@@ -127,13 +196,39 @@ function Navbar() {
             Technical Plans
           </NavLink>
 
-          <Link
-            to="/login"
-            onClick={() => setMenuOpen(false)}
-            className="text-sm font-medium"
-          >
-            Sign In / Get Started
-          </Link>
+          {user ? (
+            <>
+              <p className="text-sm text-[var(--text-secondary)]">
+                Signed in as {displayName}
+              </p>
+
+              {role === 'professional' && (
+                <NavLink
+                  to="/admin"
+                  className={linkStyle}
+                  onClick={() => setMenuOpen(false)}
+                >
+                  Admin Dashboard
+                </NavLink>
+              )}
+
+              <button
+                onClick={handleLogout}
+                className="flex items-center gap-2 text-sm font-medium text-left"
+              >
+                <LogOut size={16} />
+                Sign Out
+              </button>
+            </>
+          ) : (
+            <Link
+              to="/login"
+              onClick={() => setMenuOpen(false)}
+              className="text-sm font-medium"
+            >
+              Sign In / Get Started
+            </Link>
+          )}
         </div>
       )}
     </header>
