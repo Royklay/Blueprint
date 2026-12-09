@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import Navbar from '../components/Navbar'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   Map,
   ArrowLeft,
@@ -10,68 +9,181 @@ import {
   Eye,
   EyeOff,
   ShieldCheck,
-  Upload
+  Upload,
+  AlertCircle,
+  CheckCircle,
+  Loader2,
 } from 'lucide-react'
 
+import Navbar from '../components/Navbar'
+import { useAuth } from '../features/authentication/AuthContext'
+import { db, auth } from '../firebase/firebase'
+
+import {
+  doc,
+  setDoc,
+  serverTimestamp,
+} from 'firebase/firestore'
+
+import {
+  sendPasswordResetEmail,
+  updateProfile,
+} from 'firebase/auth'
+
 function LoginRegister() {
+  const navigate = useNavigate()
+  const { register, login } = useAuth()
+
   // Store the selected authentication tab
   const [activeTab, setActiveTab] = useState('login')
 
   // Store whether the password should be visible
   const [showPassword, setShowPassword] = useState(false)
 
+  // Track form submission
+  const [loading, setLoading] = useState(false)
+
+  // Store error and success messages
+  const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
+
   // Store form information
   const [formData, setFormData] = useState({
     name: '',
     email: '',
-    role: 'visitor',
-    password: ''
+    password: '',
   })
 
   // Update form information when the user types
   function handleChange(event) {
     const { name, value } = event.target
 
-    setFormData({
-      ...formData,
-      [name]: value
-    })
+    setFormData((currentData) => ({
+      ...currentData,
+      [name]: value,
+    }))
   }
 
-  // Handle form submission for now
-  function handleSubmit(event) {
+  // Convert Firebase error codes into readable messages
+  function getErrorMessage(errorCode) {
+    const errors = {
+      'auth/email-already-in-use':
+        'This email already has an account. Please sign in instead.',
+      'auth/invalid-email':
+        'Please enter a valid email address.',
+      'auth/invalid-credential':
+        'Incorrect email or password. Please try again.',
+      'auth/weak-password':
+        'Your password is too weak. Use at least 8 characters.',
+      'auth/user-not-found':
+        'No account was found with this email address.',
+      'auth/wrong-password':
+        'The password you entered is incorrect.',
+      'auth/too-many-requests':
+        'Too many attempts. Please try again later.',
+      'auth/network-request-failed':
+        'Network error. Check your internet connection.',
+    }
+
+    return errors[errorCode] || 'Something went wrong. Please try again.'
+  }
+
+  // Handle registration and login
+  async function handleSubmit(event) {
     event.preventDefault()
 
-    alert('Firebase authentication will be connected in the next stage.')
+    setError('')
+    setSuccess('')
+    setLoading(true)
+
+    try {
+      if (activeTab === 'register') {
+        // Create a new Firebase Authentication account
+        const userCredential = await register(
+          formData.email.trim(),
+          formData.password
+        )
+
+        const user = userCredential.user
+
+        // Save the user's display name in their Firebase profile
+        await updateProfile(user, {
+          displayName: formData.name.trim(),
+        })
+
+        // Create the user's profile in Firestore
+        await setDoc(doc(db, 'users', user.uid), {
+          uid: user.uid,
+          name: formData.name.trim(),
+          email: formData.email.trim(),
+          role: 'visitor',
+          createdAt: serverTimestamp(),
+        })
+
+        setSuccess('Your account has been created successfully!')
+
+        navigate('/explore', { replace: true })
+      } else {
+        // Sign in an existing user
+        await login(
+          formData.email.trim(),
+          formData.password
+        )
+
+        navigate('/explore', { replace: true })
+      }
+    } catch (error) {
+      console.error('Authentication error:', error)
+
+      setError(getErrorMessage(error.code))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // Send a password reset email
+  async function handleForgotPassword() {
+    setError('')
+    setSuccess('')
+
+    if (!formData.email.trim()) {
+      setError('Enter your email address first.')
+      return
+    }
+
+    setLoading(true)
+
+    try {
+      await sendPasswordResetEmail(
+        auth,
+        formData.email.trim()
+      )
+
+      setSuccess('Password reset instructions have been sent to your email.')
+    } catch (error) {
+      setError(getErrorMessage(error.code))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // Switch between login and registration
+  function changeTab(tab) {
+    setActiveTab(tab)
+    setError('')
+    setSuccess('')
+    setFormData({
+      name: '',
+      email: '',
+      password: '',
+    })
   }
 
   return (
     <div className="min-h-screen bg-[var(--background)]">
 
-      {/* Header */}
-      <Navbar className="bg-[#0B0D10] text-white border-b border-[#2E333D]">
-        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
-
-          <Link to="/" className="flex items-center gap-3">
-            <div className="bg-[#C89B6E] text-[#1A120B] p-2 rounded">
-              <Map size={21} />
-            </div>
-
-            <span className="font-bold tracking-wider">
-              BLUEPRINT
-            </span>
-          </Link>
-
-          <Link
-            to="/"
-            className="flex items-center gap-2 text-sm text-[#D5C7BA] hover:text-white"
-          >
-            <ArrowLeft size={17} />
-            Back to Home
-          </Link>
-
-        </div>
-      </Navbar>
+      {/* Shared website navbar */}
+      <Navbar />
 
       {/* Authentication content */}
       <main className="max-w-5xl mx-auto px-6 py-12 flex items-center justify-center">
@@ -100,7 +212,6 @@ function LoginRegister() {
 
               <div className="flex items-center gap-3">
                 <ShieldCheck size={19} className="text-[#C89B6E]" />
-
                 <p className="text-sm text-[#F5ECE2]">
                   Protected account access
                 </p>
@@ -108,7 +219,6 @@ function LoginRegister() {
 
               <div className="flex items-center gap-3">
                 <Upload size={19} className="text-[#C89B6E]" />
-
                 <p className="text-sm text-[#F5ECE2]">
                   Building and floor plan management
                 </p>
@@ -125,7 +235,7 @@ function LoginRegister() {
 
               <button
                 type="button"
-                onClick={() => setActiveTab('login')}
+                onClick={() => changeTab('login')}
                 className={`py-3 rounded-md text-sm font-semibold transition ${
                   activeTab === 'login'
                     ? 'bg-[var(--primary)] text-white'
@@ -137,7 +247,7 @@ function LoginRegister() {
 
               <button
                 type="button"
-                onClick={() => setActiveTab('register')}
+                onClick={() => changeTab('register')}
                 className={`py-3 rounded-md text-sm font-semibold transition ${
                   activeTab === 'register'
                     ? 'bg-[var(--primary)] text-white'
@@ -151,7 +261,7 @@ function LoginRegister() {
 
             <form onSubmit={handleSubmit} className="space-y-5">
 
-              {/* Full name field for registration */}
+              {/* Display name field for registration */}
               {activeTab === 'register' && (
                 <div>
                   <label className="block text-sm font-semibold mb-2">
@@ -195,35 +305,6 @@ function LoginRegister() {
                 </div>
               </div>
 
-              {/* Account role selection */}
-              {activeTab === 'register' && (
-                <div>
-                  <label className="block text-sm font-semibold mb-2">
-                    Account Role
-                  </label>
-
-                  <select
-                    name="role"
-                    value={formData.role}
-                    onChange={handleChange}
-                    className="w-full px-4 py-3 rounded-lg border border-[var(--border)] bg-[var(--background)] outline-none focus:border-[var(--primary)]"
-                  >
-                    <option value="visitor">
-                      Visitor - Explore and Navigate
-                    </option>
-
-                    <option value="professional">
-                      Professional - Access Technical Plans
-                    </option>
-                  </select>
-
-                  <p className="text-xs text-[var(--text-secondary)] mt-2">
-                    Administrator accounts are created through
-                    authorized access, not public registration.
-                  </p>
-                </div>
-              )}
-
               {/* Password field */}
               <div>
                 <div className="flex items-center justify-between mb-2">
@@ -234,8 +315,9 @@ function LoginRegister() {
                   {activeTab === 'login' && (
                     <button
                       type="button"
-                      className="text-xs text-[var(--primary)] hover:underline"
-                      onClick={() => alert('Password reset will be connected to Firebase later.')}
+                      disabled={loading}
+                      className="text-xs text-[var(--primary)] hover:underline disabled:opacity-50"
+                      onClick={handleForgotPassword}
                     >
                       Forgot password?
                     </button>
@@ -271,14 +353,37 @@ function LoginRegister() {
                 </p>
               </div>
 
+              {/* Display authentication messages */}
+              {error && (
+                <div className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-500">
+                  <AlertCircle size={18} className="shrink-0 mt-0.5" />
+                  {error}
+                </div>
+              )}
+
+              {success && (
+                <div className="flex items-start gap-2 rounded-lg border border-green-500/30 bg-green-500/10 p-3 text-sm text-green-600">
+                  <CheckCircle size={18} className="shrink-0 mt-0.5" />
+                  {success}
+                </div>
+              )}
+
               {/* Submit button */}
               <button
                 type="submit"
-                className="w-full py-3 rounded-lg bg-[var(--primary)] text-white font-semibold hover:opacity-90 transition"
+                disabled={loading}
+                className="w-full py-3 rounded-lg bg-[var(--primary)] text-white font-semibold hover:opacity-90 transition disabled:opacity-60 flex items-center justify-center gap-2"
               >
-                {activeTab === 'login'
-                  ? 'Sign In to Blueprint'
-                  : 'Create Blueprint Account'}
+                {loading ? (
+                  <>
+                    <Loader2 size={18} className="animate-spin" />
+                    Please wait...
+                  </>
+                ) : (
+                  activeTab === 'login'
+                    ? 'Sign In to Blueprint'
+                    : 'Create Blueprint Account'
+                )}
               </button>
 
             </form>
