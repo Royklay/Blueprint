@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
+
 import {
   LayoutDashboard,
   Building2,
@@ -9,7 +10,6 @@ import {
   Settings,
   Globe,
   LogOut,
-  Plus,
   Pencil,
   Trash2,
   X,
@@ -17,12 +17,29 @@ import {
 } from 'lucide-react'
 
 import Navbar from '../components/Navbar'
+import { useAuth } from '../features/authentication/AuthContext'
+import { db } from '../firebase/firebase'
+
+import {
+  collection,
+  query,
+  where,
+  onSnapshot,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  doc,
+  serverTimestamp
+} from 'firebase/firestore'
 
 function BuildingManagement() {
-  // Store buildings added during the current session
-  const [buildings, setBuildings] = useState([])
+  const { user, logout } = useAuth()
 
-  // Store the building form information
+  const [buildings, setBuildings] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
   const [formData, setFormData] = useState({
     name: '',
     category: 'Office',
@@ -32,13 +49,44 @@ function BuildingManagement() {
     description: ''
   })
 
-  // Track whether a building is being edited
   const [editingId, setEditingId] = useState(null)
-
-  // Store the building selected for deletion
   const [deleteId, setDeleteId] = useState(null)
 
-  // Update the form when the user types
+  // Load buildings belonging to the signed-in professional.
+  useEffect(() => {
+    if (!user) {
+      setBuildings([])
+      setLoading(false)
+      return
+    }
+
+    const buildingsQuery = query(
+      collection(db, 'buildings'),
+      where('createdBy', '==', user.uid)
+    )
+
+    const unsubscribe = onSnapshot(
+      buildingsQuery,
+      (snapshot) => {
+        const buildingList = snapshot.docs.map((document) => ({
+          id: document.id,
+          ...document.data()
+        }))
+
+        setBuildings(buildingList)
+        setLoading(false)
+      },
+      (error) => {
+        console.error('Error loading buildings:', error)
+        setError('Could not load your buildings.')
+        setLoading(false)
+      }
+    )
+
+    return unsubscribe
+  }, [user])
+
+  // Update form values when the professional types.
   function handleChange(event) {
     const { name, value } = event.target
 
@@ -48,31 +96,7 @@ function BuildingManagement() {
     }))
   }
 
-  // Add a new building or update an existing one
-  function handleSubmit(event) {
-    event.preventDefault()
-
-    if (editingId) {
-      setBuildings((current) =>
-        current.map((building) =>
-          building.id === editingId
-            ? { ...building, ...formData }
-            : building
-        )
-      )
-    } else {
-      const newBuilding = {
-        id: Date.now(),
-        ...formData
-      }
-
-      setBuildings((current) => [...current, newBuilding])
-    }
-
-    resetForm()
-  }
-
-  // Clear the form after saving or cancelling
+  // Clear the form after saving or cancelling.
   function resetForm() {
     setFormData({
       name: '',
@@ -86,36 +110,91 @@ function BuildingManagement() {
     setEditingId(null)
   }
 
-  // Load a building into the form for editing
+  // Save a new building or update an existing one.
+  async function handleSubmit(event) {
+    event.preventDefault()
+
+    if (!user) {
+      setError('Please sign in before managing buildings.')
+      return
+    }
+
+    setSaving(true)
+    setError('')
+
+    try {
+      const buildingData = {
+        ...formData,
+        floors: Number(formData.floors),
+        rooms: Number(formData.rooms),
+        updatedAt: serverTimestamp()
+      }
+
+      if (editingId) {
+        await updateDoc(
+          doc(db, 'buildings', editingId),
+          buildingData
+        )
+      } else {
+        await addDoc(collection(db, 'buildings'), {
+          ...buildingData,
+          createdBy: user.uid,
+          createdAt: serverTimestamp()
+        })
+      }
+
+      resetForm()
+    } catch (error) {
+      console.error('Error saving building:', error)
+      setError('Could not save the building. Check your Firebase permissions.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // Load a selected building into the form.
   function handleEdit(building) {
     setFormData({
       name: building.name,
       category: building.category,
       address: building.address,
-      floors: building.floors,
-      rooms: building.rooms,
-      description: building.description
+      floors: String(building.floors),
+      rooms: String(building.rooms),
+      description: building.description || ''
     })
 
     setEditingId(building.id)
-
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  // Delete the selected building
-  function handleDelete() {
-    setBuildings((current) =>
-      current.filter((building) => building.id !== deleteId)
-    )
+  // Delete a building from Firestore.
+  async function handleDelete() {
+    try {
+      await deleteDoc(doc(db, 'buildings', deleteId))
 
-    if (editingId === deleteId) {
-      resetForm()
+      if (editingId === deleteId) {
+        resetForm()
+      }
+
+      setDeleteId(null)
+      setError('')
+    } catch (error) {
+      console.error('Error deleting building:', error)
+      setError('Could not delete this building.')
     }
-
-    setDeleteId(null)
   }
 
-  // Admin sidebar navigation
+  // Sign out of the professional account.
+  async function handleLogout() {
+    try {
+      await logout()
+    } catch (error) {
+      console.error('Logout failed:', error)
+      setError('Could not sign out. Please try again.')
+    }
+  }
+
+  // Admin sidebar navigation.
   const adminLinks = [
     { name: 'Dashboard', path: '/admin', icon: LayoutDashboard },
     { name: 'My Buildings', path: '/building-management', icon: Building2 },
@@ -135,7 +214,6 @@ function BuildingManagement() {
   return (
     <div className="min-h-screen flex flex-col bg-[var(--background)]">
 
-      {/* Shared homepage Navbar */}
       <Navbar />
 
       <div className="flex flex-1">
@@ -148,7 +226,10 @@ function BuildingManagement() {
               <div className="w-8 h-8 rounded bg-[#C89B6E] text-[#1A120B] flex items-center justify-center">
                 <Building2 size={19} />
               </div>
-              <span className="font-bold tracking-wider">ADMIN PORTAL</span>
+
+              <span className="font-bold tracking-wider">
+                ADMIN PORTAL
+              </span>
             </div>
 
             <nav className="p-4 flex flex-col gap-1">
@@ -171,15 +252,21 @@ function BuildingManagement() {
           </div>
 
           <div className="p-4 border-t border-[#2E333D] flex flex-col gap-2">
-            <Link to="/" className="flex items-center gap-3 px-3 py-2 text-sm text-[#D5C7BA] hover:text-white">
+            <Link
+              to="/"
+              className="flex items-center gap-3 px-3 py-2 text-sm text-[#D5C7BA] hover:text-white"
+            >
               <Globe size={18} />
               Public Portal
             </Link>
 
-            <Link to="/login" className="flex items-center gap-3 px-3 py-2 text-sm text-[#D5C7BA] hover:text-white">
+            <button
+              onClick={handleLogout}
+              className="flex items-center gap-3 px-3 py-2 text-sm text-[#D5C7BA] hover:text-white"
+            >
               <LogOut size={18} />
               Logout
-            </Link>
+            </button>
           </div>
         </aside>
 
@@ -209,9 +296,22 @@ function BuildingManagement() {
                 </p>
               </div>
 
-              {buildings.length === 0 ? (
+              {error && (
+                <p className="rounded-lg border border-red-300 bg-red-50 text-red-700 p-3 text-sm">
+                  {error}
+                </p>
+              )}
+
+              {loading ? (
+                <p className="text-sm text-[var(--text-secondary)]">
+                  Loading your buildings...
+                </p>
+              ) : buildings.length === 0 ? (
                 <div className="bg-[var(--surface)] border border-dashed border-[var(--border)] rounded-xl p-10 text-center">
-                  <Building2 size={40} className="mx-auto mb-4 text-[var(--primary)]" />
+                  <Building2
+                    size={40}
+                    className="mx-auto mb-4 text-[var(--primary)]"
+                  />
 
                   <h2 className="font-semibold text-lg mb-2">
                     No buildings added yet
@@ -243,7 +343,10 @@ function BuildingManagement() {
                           </p>
                         </div>
 
-                        <Building2 size={28} className="text-[var(--primary)] shrink-0" />
+                        <Building2
+                          size={28}
+                          className="text-[var(--primary)] shrink-0"
+                        />
                       </div>
 
                       <div className="flex flex-wrap gap-4 text-sm text-[var(--text-secondary)]">
@@ -385,10 +488,15 @@ function BuildingManagement() {
 
                   <button
                     type="submit"
-                    className="w-full flex items-center justify-center gap-2 rounded-lg bg-[var(--primary)] text-[#1A120B] font-semibold py-3 hover:opacity-90"
+                    disabled={saving}
+                    className="w-full flex items-center justify-center gap-2 rounded-lg bg-[var(--primary)] text-[#1A120B] font-semibold py-3 hover:opacity-90 disabled:opacity-60"
                   >
                     <Save size={17} />
-                    {editingId ? 'Update Building' : 'Save Building'}
+                    {saving
+                      ? 'Saving...'
+                      : editingId
+                        ? 'Update Building'
+                        : 'Save Building'}
                   </button>
 
                   {editingId && (
@@ -409,7 +517,10 @@ function BuildingManagement() {
           {/* Admin footer */}
           <footer className="bg-[#0B0D10] text-white border-t border-[#2E333D] px-6 lg:px-8 py-8">
             <div className="max-w-7xl mx-auto">
-              <h2 className="font-bold tracking-wider mb-2">BLUEPRINT</h2>
+              <h2 className="font-bold tracking-wider mb-2">
+                BLUEPRINT
+              </h2>
+
               <p className="text-sm text-[#D5C7BA]">
                 Indoor Navigation and Building Visualization Platform.
                 Explore. Navigate. Understand.
@@ -423,12 +534,13 @@ function BuildingManagement() {
       {deleteId !== null && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-5">
           <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-6 max-w-md w-full">
+
             <h2 className="text-lg font-semibold mb-3">
               Delete Building?
             </h2>
 
             <p className="text-sm text-[var(--text-secondary)] mb-6">
-              Are you sure you want to delete this building from the current list?
+              Are you sure you want to delete this building?
             </p>
 
             <div className="flex justify-end gap-3">
