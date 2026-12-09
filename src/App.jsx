@@ -5,6 +5,7 @@ import FloorNavigation from './pages/FloorNavigation'
 import ThreeDExplorer from './pages/ThreeDExplorer'
 import AskBlueprint from './pages/AskBlueprint'
 import TechnicalPlans from './pages/TechnicalPlans'
+import ProtectedRoute from './features/authentication/ProtectRoute'
 import { Routes, Route } from 'react-router-dom'
 
 // Import our shared public layout
@@ -44,15 +45,11 @@ function App() {
         }
       />
 
-      {/* Display dashboard route */}
-      <Route path="/admin" element={<AdminDashboard/>}/>
-
-      {/* Display admin management route */}
-      <Route path="/building-management" element={<BuildingManagement/>}/>
-
-      {/* Display upload plans route */}
-      <Route path="/upload-plans" element={<UploadFloorPlans/>}/>
-
+    <Route element={<ProtectedRoute />}>
+  <Route path="/admin" element={<AdminDashboard />} />
+  <Route path="/building-management" element={<BuildingManagement />} />
+  <Route path="/upload-plans" element={<UploadFloorPlans />} />
+</Route>
       {/* Display navigation route */}
       <Route path="/2d-navigation" element={<FloorNavigation/>}/>
 
