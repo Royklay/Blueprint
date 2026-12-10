@@ -7,6 +7,7 @@ import AskBlueprint from "./pages/AskBlueprint";
 import TechnicalPlans from "./pages/TechnicalPlans";
 import ProtectedRoute from "./features/authentication/ProtectRoute";
 import Floors from "./pages/Floors"
+import Rooms from "./pages/Rooms";
 import { Routes, Route } from "react-router-dom";
 
 // Import our shared public layout
@@ -61,6 +62,8 @@ function App() {
       <Route path="/technical-plans" element={<TechnicalPlans />} />
 
       <Route path="/floors" element ={<Floors/>}/>
+
+      <Route path="/rooms" element={<Rooms/>}/>
     </Routes>
   );
 }
