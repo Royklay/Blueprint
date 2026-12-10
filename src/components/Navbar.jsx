@@ -92,6 +92,7 @@ function Navbar() {
           <NavLink to="/3d-explorer" className={linkStyle}>3D Explorer</NavLink>
           <NavLink to="/ask-blueprint" className={linkStyle}>Ask Blueprint</NavLink>
           <NavLink to="/technical-plans" className={linkStyle}>Technical Plans</NavLink>
+          <NavLink to="/contact" className={linkStyle}>Contact</NavLink>
         </div>
 
         {/* Desktop theme and account buttons */}
@@ -194,6 +195,10 @@ function Navbar() {
 
           <NavLink to="/technical-plans" className={linkStyle} onClick={() => setMenuOpen(false)}>
             Technical Plans
+          </NavLink>
+
+          <NavLink to="/contact" className={linkStyle} onClick={() => setMenuOpen(false)}>
+            Contact
           </NavLink>
 
           {user ? (
