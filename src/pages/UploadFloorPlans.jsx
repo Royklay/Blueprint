@@ -20,7 +20,7 @@ import {
 
 import Navbar from '../components/Navbar'
 import { useAuth } from '../features/authentication/AuthContext'
-import { db, storage } from '../firebase/firebase'
+import { db } from '../firebase/firebase'
 
 import {
   collection,
@@ -34,14 +34,72 @@ import {
   serverTimestamp
 } from 'firebase/firestore'
 
-import {
-  ref,
-  uploadBytes,
-  getDownloadURL
-} from 'firebase/storage'
+// Compress the selected image so it can fit safely inside a Firestore document.
+async function compressFloorPlan(file) {
+  const imageUrl = URL.createObjectURL(file)
+
+  try {
+    const image = await new Promise((resolve, reject) => {
+      const img = new window.Image()
+
+      img.onload = () => resolve(img)
+      img.onerror = () => reject(new Error('Could not read the selected image.'))
+      img.src = imageUrl
+    })
+
+    let scale = Math.min(1, 1400 / Math.max(image.width, image.height))
+    let quality = 0.82
+    let dataUrl = ''
+
+    // Reduce image dimensions and quality until the image is small enough.
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(image.width * scale))
+      canvas.height = Math.max(1, Math.round(image.height * scale))
+
+      const context = canvas.getContext('2d')
+
+      if (!context) {
+        throw new Error('Could not process the selected image.')
+      }
+
+      // Use a white background so transparent PNGs remain readable.
+      context.fillStyle = '#FFFFFF'
+      context.fillRect(0, 0, canvas.width, canvas.height)
+      context.drawImage(image, 0, 0, canvas.width, canvas.height)
+
+      dataUrl = canvas.toDataURL('image/jpeg', quality)
+
+      // Estimate the decoded image size from its Base64 data URL.
+      const base64 = dataUrl.split(',')[1] || ''
+      const estimatedBytes = Math.floor(base64.length * 0.75)
+
+      if (estimatedBytes <= 350 * 1024) {
+        return {
+          dataUrl,
+          sizeBytes: estimatedBytes,
+          width: canvas.width,
+          height: canvas.height
+        }
+      }
+
+      if (quality > 0.5) {
+        quality -= 0.08
+      } else {
+        scale *= 0.85
+      }
+    }
+
+    throw new Error(
+      'This image is too large to save safely. Please choose a simpler or smaller floor plan.'
+    )
+  } finally {
+    URL.revokeObjectURL(imageUrl)
+  }
+}
 
 function UploadFloorPlans() {
-  const { user, logout } = useAuth()
+  const { user, logout, loading: authLoading } = useAuth()
   const navigate = useNavigate()
 
   const [buildings, setBuildings] = useState([])
@@ -56,11 +114,14 @@ function UploadFloorPlans() {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
 
-  // Load the professional's buildings from Firestore.
+  // Load buildings owned by the signed-in professional.
   useEffect(() => {
+    if (authLoading) return
+
     if (!user) {
       setBuildings([])
       setLoadingBuildings(false)
+      navigate('/login')
       return
     }
 
@@ -80,12 +141,13 @@ function UploadFloorPlans() {
         setBuildings(buildingList)
         setLoadingBuildings(false)
 
-        if (
-          buildingList.length > 0 &&
-          !buildingList.some((item) => item.id === selectedBuildingId)
-        ) {
-          setSelectedBuildingId(buildingList[0].id)
-        }
+        setSelectedBuildingId((currentId) => {
+          if (buildingList.some((building) => building.id === currentId)) {
+            return currentId
+          }
+
+          return buildingList[0]?.id || ''
+        })
       },
       (firebaseError) => {
         console.error('Building loading error:', firebaseError)
@@ -95,11 +157,11 @@ function UploadFloorPlans() {
     )
 
     return unsubscribe
-  }, [user, selectedBuildingId])
+  }, [user, authLoading, navigate])
 
-  // Create and release the local image preview.
+  // Create a temporary preview of the selected image.
   useEffect(() => {
-    if (!selectedFile || !selectedFile.type.startsWith('image/')) {
+    if (!selectedFile) {
       setPreviewUrl('')
       return
     }
@@ -110,7 +172,7 @@ function UploadFloorPlans() {
     return () => URL.revokeObjectURL(url)
   }, [selectedFile])
 
-  // Load uploaded floor plans for the selected building.
+  // Load saved floor plans for the selected building.
   useEffect(() => {
     if (!selectedBuildingId) {
       setUploadedPlans([])
@@ -132,37 +194,35 @@ function UploadFloorPlans() {
           ...item.data()
         }))
 
-        setUploadedPlans(floorList.filter((floor) => floor.plan?.url))
+        setUploadedPlans(
+          floorList.filter((floor) => floor.plan?.dataUrl || floor.plan?.url)
+        )
       },
       (firebaseError) => {
         console.error('Floor loading error:', firebaseError)
-        setError('Could not load the existing floor plans.')
+        setError('Could not load the saved floor plans.')
       }
     )
 
     return unsubscribe
   }, [selectedBuildingId])
 
-  // Validate the selected file before uploading.
+  // Validate the selected image.
   function handleFile(file) {
     setMessage('')
     setError('')
 
     if (!file) return
 
-    const allowedTypes = [
-      'application/pdf',
-      'image/png',
-      'image/jpeg'
-    ]
+    const allowedTypes = ['image/png', 'image/jpeg']
 
     if (!allowedTypes.includes(file.type)) {
-      setError('Please select a PDF, PNG or JPG file.')
+      setError('Please select a JPG or PNG image.')
       return
     }
 
-    if (file.size > 25 * 1024 * 1024) {
-      setError('The selected file exceeds the 25 MB limit.')
+    if (file.size > 15 * 1024 * 1024) {
+      setError('Please select an image smaller than 15 MB.')
       return
     }
 
@@ -185,12 +245,12 @@ function UploadFloorPlans() {
     setError('')
   }
 
-  // Upload the plan and save its information in Firestore.
+  // Compress the image and save it in the selected building's floor record.
   async function handleSubmit(event) {
     event.preventDefault()
 
     if (!user || !selectedBuildingId || !floorName.trim() || !selectedFile) {
-      setError('Please select a building, enter a floor name and choose a file.')
+      setError('Select a building, enter a floor name and choose an image.')
       return
     }
 
@@ -199,16 +259,7 @@ function UploadFloorPlans() {
     setMessage('')
 
     try {
-      const safeFileName = selectedFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')
-      const filePath = `floorPlans/${user.uid}/${selectedBuildingId}/${Date.now()}-${safeFileName}`
-
-      const fileReference = ref(storage, filePath)
-
-      await uploadBytes(fileReference, selectedFile, {
-        contentType: selectedFile.type
-      })
-
-      const downloadURL = await getDownloadURL(fileReference)
+      const compressedImage = await compressFloorPlan(selectedFile)
 
       const floorsRef = collection(
         db,
@@ -217,7 +268,7 @@ function UploadFloorPlans() {
         'floors'
       )
 
-      // Check whether this floor already has a Firestore record.
+      // Reuse an existing floor record if its name already exists.
       const existingFloorQuery = query(
         floorsRef,
         where('name', '==', floorName.trim())
@@ -226,11 +277,13 @@ function UploadFloorPlans() {
       const existingFloorSnapshot = await getDocs(existingFloorQuery)
 
       const planInformation = {
-        name: selectedFile.name,
-        url: downloadURL,
-        path: filePath,
-        type: selectedFile.type,
-        size: selectedFile.size,
+        dataUrl: compressedImage.dataUrl,
+        originalName: selectedFile.name,
+        contentType: 'image/jpeg',
+        sizeBytes: compressedImage.sizeBytes,
+        width: compressedImage.width,
+        height: compressedImage.height,
+        uploadedBy: user.uid,
         uploadedAt: serverTimestamp()
       }
 
@@ -259,7 +312,8 @@ function UploadFloorPlans() {
     } catch (firebaseError) {
       console.error('Floor plan upload error:', firebaseError)
       setError(
-        'Upload failed. Check Firebase Storage and Firestore permissions, then try again.'
+        firebaseError.message ||
+        'Upload failed. Please check your Firestore permissions.'
       )
     } finally {
       setUploading(false)
@@ -354,9 +408,9 @@ function UploadFloorPlans() {
             <section>
               <h1 className="text-2xl font-bold mb-2">Upload Floor Plans</h1>
               <p className="text-sm text-[var(--text-secondary)] leading-6">
-                Select one of your buildings, choose a floor and upload its
-                architectural plan. You can then register rooms and navigation
-                coordinates for that floor.
+                Select one of your buildings, name its floor and upload a JPG
+                or PNG plan. You can then add room names and navigation
+                coordinates to the floor.
               </p>
             </section>
 
@@ -401,7 +455,7 @@ function UploadFloorPlans() {
 
                 {!loadingBuildings && buildings.length === 0 && (
                   <p className="text-sm text-amber-700">
-                    You need to add a building before uploading a floor plan.
+                    Add a building before uploading a floor plan.
                     <Link to="/building-management" className="font-semibold underline ml-1">
                       Add a building
                     </Link>
@@ -415,7 +469,7 @@ function UploadFloorPlans() {
                     type="text"
                     value={floorName}
                     onChange={(event) => setFloorName(event.target.value)}
-                    placeholder="e.g. Ground Floor or First Floor"
+                    placeholder="e.g. Ground Floor"
                     required
                     className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-4 py-3 outline-none focus:border-[var(--primary)]"
                   />
@@ -435,22 +489,22 @@ function UploadFloorPlans() {
                       Drag and drop your floor plan here
                     </h3>
                     <p className="text-sm text-[var(--text-secondary)]">
-                      Or browse your computer to select a file.
+                      Or browse your computer to select an image.
                     </p>
                   </div>
 
                   <label className="px-5 py-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-sm font-semibold cursor-pointer hover:border-[var(--primary)]">
-                    Browse Files
+                    Browse Images
                     <input
                       type="file"
-                      accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                      accept=".png,.jpg,.jpeg,image/png,image/jpeg"
                       onChange={handleFileChange}
                       className="hidden"
                     />
                   </label>
 
                   <p className="text-xs text-[var(--text-secondary)]">
-                    PDF, PNG or JPG · Maximum size 25 MB
+                    JPG or PNG · Maximum original size 15 MB
                   </p>
                 </div>
 
@@ -465,8 +519,10 @@ function UploadFloorPlans() {
                     }
                     className="flex items-center gap-2 px-5 py-3 rounded-lg bg-[var(--primary)] text-[#1A120B] font-semibold text-sm hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
                   >
-                    {uploading ? <Loader2 size={17} className="animate-spin" /> : <Upload size={17} />}
-                    {uploading ? 'Uploading...' : 'Upload Floor Plan'}
+                    {uploading
+                      ? <Loader2 size={17} className="animate-spin" />
+                      : <Upload size={17} />}
+                    {uploading ? 'Saving image...' : 'Save Floor Plan'}
                   </button>
                 </div>
               </section>
@@ -477,33 +533,24 @@ function UploadFloorPlans() {
                 {!selectedFile ? (
                   <div className="min-h-64 rounded-lg border border-dashed border-[var(--border)] flex flex-col items-center justify-center text-center p-6">
                     <FileText size={40} className="text-[var(--primary)] mb-3" />
-                    <h3 className="font-medium mb-2">No file selected</h3>
+                    <h3 className="font-medium mb-2">No image selected</h3>
                     <p className="text-sm text-[var(--text-secondary)]">
                       Your selected floor plan will appear here.
                     </p>
                   </div>
                 ) : (
                   <div className="flex flex-col gap-4">
-                    {previewUrl ? (
+                    {previewUrl && (
                       <img
                         src={previewUrl}
                         alt="Selected floor plan preview"
                         className="w-full h-56 object-contain rounded-lg border border-[var(--border)] bg-white"
                       />
-                    ) : (
-                      <div className="h-56 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] flex flex-col items-center justify-center">
-                        <FileText size={48} className="text-[var(--primary)] mb-3" />
-                        <span className="font-semibold">PDF Document</span>
-                      </div>
                     )}
 
                     <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-[var(--surface-elevated)]">
                       <div className="flex items-center gap-3 min-w-0">
-                        {selectedFile.type === 'application/pdf' ? (
-                          <FileText size={22} className="text-[var(--primary)] shrink-0" />
-                        ) : (
-                          <Image size={22} className="text-[var(--primary)] shrink-0" />
-                        )}
+                        <Image size={22} className="text-[var(--primary)] shrink-0" />
 
                         <div className="min-w-0">
                           <p className="text-sm font-medium truncate">{selectedFile.name}</p>
@@ -531,7 +578,7 @@ function UploadFloorPlans() {
               <div>
                 <h2 className="text-lg font-semibold">Existing Uploaded Floor Plans</h2>
                 <p className="text-sm text-[var(--text-secondary)] mt-1">
-                  {selectedBuilding?.name || 'Select a building'} · Saved floor plans
+                  {selectedBuilding?.name || 'Select a building'} · Saved plans
                 </p>
               </div>
 
@@ -541,35 +588,56 @@ function UploadFloorPlans() {
                     <FileText size={36} className="mx-auto mb-3 text-[var(--primary)]" />
                     <h3 className="font-semibold mb-2">No uploaded floor plans yet</h3>
                     <p className="text-sm text-[var(--text-secondary)]">
-                      Uploaded plans for this building will appear here.
+                      Plans saved for this building will appear here.
                     </p>
                   </div>
                 ) : (
                   <div className="divide-y divide-[var(--border)]">
                     {uploadedPlans.map((floor) => (
-                      <div key={floor.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-10 h-10 rounded-lg bg-[var(--surface-elevated)] text-[var(--primary)] flex items-center justify-center shrink-0">
-                            <FileText size={21} />
-                          </div>
+                      <div key={floor.id} className="p-4 flex flex-col sm:flex-row sm:items-center gap-4">
+                        {floor.plan.dataUrl ? (
+                          <img
+                            src={floor.plan.dataUrl}
+                            alt={`${floor.name} floor plan`}
+                            className="w-28 h-20 object-contain bg-white border border-[var(--border)] rounded"
+                          />
+                        ) : (
+                          <FileText size={30} className="text-[var(--primary)]" />
+                        )}
 
-                          <div className="min-w-0">
-                            <p className="font-semibold text-sm">{floor.name}</p>
-                            <p className="text-xs text-[var(--text-secondary)] truncate">
-                              {floor.plan.name}
+                        <div className="flex-1 min-w-0">
+                          <p className="font-semibold text-sm">{floor.name}</p>
+                          <p className="text-xs text-[var(--text-secondary)] truncate">
+                            {floor.plan.originalName || floor.plan.name || 'Floor plan'}
+                          </p>
+                          {floor.plan.sizeBytes && (
+                            <p className="text-xs text-[var(--text-secondary)]">
+                              {(floor.plan.sizeBytes / 1024).toFixed(0)} KB compressed
                             </p>
-                          </div>
+                          )}
                         </div>
 
-                        <a
-                          href={floor.plan.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--primary)] hover:underline"
-                        >
-                          View Plan
-                          <ExternalLink size={15} />
-                        </a>
+                        {floor.plan.dataUrl ? (
+                          <a
+                            href={floor.plan.dataUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--primary)] hover:underline"
+                          >
+                            View Plan
+                            <ExternalLink size={15} />
+                          </a>
+                        ) : (
+                          <a
+                            href={floor.plan.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--primary)] hover:underline"
+                          >
+                            View Plan
+                            <ExternalLink size={15} />
+                          </a>
+                        )}
                       </div>
                     ))}
                   </div>
