@@ -9,67 +9,142 @@ import {
   Box,
   Compass,
   Clock,
+  Building2,
+  ArrowUpDown,
 } from 'lucide-react'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
 
-// Locations are destinations, not navigation connections.
-// Each room has a door point that connects to the corridor network.
-const locations = [
-  { id: 'entrance', name: 'Main Entrance', type: 'Entrance', node: 'entrance' },
-  { id: 'reception', name: 'Reception', type: 'Facility', node: 'receptionDoor' },
-  { id: 'conference', name: 'Conference Room', type: 'Room', node: 'conferenceDoor' },
-  { id: 'office101', name: 'Office 101', type: 'Room', node: 'office101Door' },
-  { id: 'office102', name: 'Office 102', type: 'Room', node: 'office102Door' },
-  { id: 'restroom', name: 'Restrooms', type: 'Facility', node: 'restroomDoor' },
+// Each floor has its own corridor network and room doorways.
+const floors = [
+  {
+    id: 'ground',
+    name: 'Ground Floor',
+    shortName: 'Ground',
+    rooms: [
+      { id: 'fashion', name: 'Fashion Boutique', type: 'Shop', node: 'g_fashionDoor', x: 160, y: 145 },
+      { id: 'electronics', name: 'Electronics Store', type: 'Shop', node: 'g_electronicsDoor', x: 400, y: 145 },
+      { id: 'supermarket', name: 'Supermarket', type: 'Shop', node: 'g_supermarketDoor', x: 640, y: 145 },
+      { id: 'information', name: 'Information Desk', type: 'Facility', node: 'g_infoDoor', x: 160, y: 415 },
+      { id: 'groundRestrooms', name: 'Restrooms', type: 'Facility', node: 'g_restroomDoor', x: 640, y: 415 },
+    ],
+  },
+  {
+    id: 'first',
+    name: 'First Floor',
+    shortName: 'First',
+    rooms: [
+      { id: 'foodcourt', name: 'Food Court', type: 'Restaurant', node: 'f_foodDoor', x: 160, y: 145 },
+      { id: 'cinema', name: 'Cinema', type: 'Entertainment', node: 'f_cinemaDoor', x: 400, y: 145 },
+      { id: 'bookstore', name: 'Bookstore', type: 'Shop', node: 'f_bookDoor', x: 640, y: 145 },
+      { id: 'kidszone', name: 'Kids Zone', type: 'Facility', node: 'f_kidsDoor', x: 160, y: 415 },
+      { id: 'firstRestrooms', name: 'Restrooms', type: 'Facility', node: 'f_restroomDoor', x: 640, y: 415 },
+    ],
+  },
 ]
 
-// Every node below belongs to the corridor network or a room doorway.
-// Routes cannot travel directly from one room to another.
+// Navigation points are positioned along corridors or at room doorways.
+// The route algorithm never connects one room directly to another.
 const navigationNodes = {
-  entrance: { x: 400, y: 480 },
-  lowerJunction: { x: 400, y: 390 },
-  lowerLeftJunction: { x: 300, y: 390 },
-  lowerRightJunction: { x: 500, y: 390 },
+  // Ground floor
+  g_entrance: { x: 400, y: 480, floor: 'ground' },
+  g_lobby: { x: 400, y: 440, floor: 'ground' },
+  g_south: { x: 400, y: 380, floor: 'ground' },
+  g_center: { x: 400, y: 290, floor: 'ground' },
+  g_left: { x: 190, y: 290, floor: 'ground' },
+  g_right: { x: 610, y: 290, floor: 'ground' },
+  g_leftLower: { x: 300, y: 380, floor: 'ground' },
+  g_rightLower: { x: 500, y: 380, floor: 'ground' },
+  g_fashionDoor: { x: 190, y: 240, floor: 'ground' },
+  g_electronicsDoor: { x: 400, y: 240, floor: 'ground' },
+  g_supermarketDoor: { x: 610, y: 240, floor: 'ground' },
+  g_infoDoor: { x: 265, y: 380, floor: 'ground' },
+  g_restroomDoor: { x: 535, y: 380, floor: 'ground' },
 
-  centerJunction: { x: 400, y: 340 },
-  mainCorridor: { x: 400, y: 290 },
-  leftJunction: { x: 160, y: 290 },
-  rightJunction: { x: 640, y: 290 },
-
-  receptionDoor: { x: 265, y: 390 },
-  restroomDoor: { x: 535, y: 390 },
-
-  conferenceDoor: { x: 160, y: 240 },
-  office101Door: { x: 400, y: 240 },
-  office102Door: { x: 640, y: 240 },
+  // First floor
+  f_entrance: { x: 400, y: 480, floor: 'first' },
+  f_lobby: { x: 400, y: 440, floor: 'first' },
+  f_south: { x: 400, y: 380, floor: 'first' },
+  f_center: { x: 400, y: 290, floor: 'first' },
+  f_left: { x: 190, y: 290, floor: 'first' },
+  f_right: { x: 610, y: 290, floor: 'first' },
+  f_leftLower: { x: 300, y: 380, floor: 'first' },
+  f_rightLower: { x: 500, y: 380, floor: 'first' },
+  f_foodDoor: { x: 190, y: 240, floor: 'first' },
+  f_cinemaDoor: { x: 400, y: 240, floor: 'first' },
+  f_bookDoor: { x: 610, y: 240, floor: 'first' },
+  f_kidsDoor: { x: 265, y: 380, floor: 'first' },
+  f_restroomDoor: { x: 535, y: 380, floor: 'first' },
 }
 
-// These are the only allowed walking connections.
-// All connections follow the corridors or enter/exit through a doorway.
-const corridorConnections = {
-  entrance: ['lowerJunction'],
+// Each edge represents a walkable corridor or doorway connection.
+const floorConnections = [
+  // Ground floor corridor network
+  ['g_entrance', 'g_lobby'],
+  ['g_lobby', 'g_south'],
+  ['g_south', 'g_center'],
+  ['g_center', 'g_left'],
+  ['g_center', 'g_right'],
+  ['g_left', 'g_fashionDoor'],
+  ['g_center', 'g_electronicsDoor'],
+  ['g_right', 'g_supermarketDoor'],
+  ['g_south', 'g_leftLower'],
+  ['g_south', 'g_rightLower'],
+  ['g_leftLower', 'g_infoDoor'],
+  ['g_rightLower', 'g_restroomDoor'],
 
-  lowerJunction: ['entrance', 'centerJunction'],
-  centerJunction: ['lowerJunction', 'mainCorridor'],
+  // First floor corridor network
+  ['f_entrance', 'f_lobby'],
+  ['f_lobby', 'f_south'],
+  ['f_south', 'f_center'],
+  ['f_center', 'f_left'],
+  ['f_center', 'f_right'],
+  ['f_left', 'f_foodDoor'],
+  ['f_center', 'f_cinemaDoor'],
+  ['f_right', 'f_bookDoor'],
+  ['f_south', 'f_leftLower'],
+  ['f_south', 'f_rightLower'],
+  ['f_leftLower', 'f_kidsDoor'],
+  ['f_rightLower', 'f_restroomDoor'],
 
-  mainCorridor: ['centerJunction', 'leftJunction', 'rightJunction', 'office101Door'],
+  // Vertical connection between floors using the escalator.
+  ['g_south', 'f_south'],
+]
 
-  leftJunction: ['mainCorridor', 'conferenceDoor'],
-  rightJunction: ['mainCorridor', 'office102Door'],
+// Build a graph from the allowed connections.
+function createNavigationGraph() {
+  const graph = {}
 
-  lowerLeftJunction: ['lowerJunction', 'receptionDoor'],
-  lowerRightJunction: ['lowerJunction', 'restroomDoor'],
+  Object.keys(navigationNodes).forEach((nodeId) => {
+    graph[nodeId] = []
+  })
 
-  receptionDoor: ['lowerLeftJunction'],
-  restroomDoor: ['lowerRightJunction'],
+  floorConnections.forEach(([from, to]) => {
+    const pointA = navigationNodes[from]
+    const pointB = navigationNodes[to]
 
-  conferenceDoor: ['leftJunction'],
-  office101Door: ['mainCorridor'],
-  office102Door: ['rightJunction'],
+    let distance
+
+    if (pointA.floor !== pointB.floor) {
+      // Give the escalator a realistic additional travel cost.
+      distance = 30
+    } else {
+      distance = Math.hypot(
+        pointB.x - pointA.x,
+        pointB.y - pointA.y
+      )
+    }
+
+    graph[from].push({ node: to, distance })
+    graph[to].push({ node: from, distance })
+  })
+
+  return graph
 }
 
-// Calculate the shortest valid path through the corridor network.
+const navigationGraph = createNavigationGraph()
+
+// Find the shortest available route using Dijkstra's algorithm.
 function findShortestRoute(startNode, destinationNode) {
   const distances = {}
   const previous = {}
@@ -103,31 +178,19 @@ function findShortestRoute(startNode, destinationNode) {
 
     unvisited.delete(current)
 
-    const neighbors = corridorConnections[current] || []
-
-    neighbors.forEach((neighborId) => {
-      if (!unvisited.has(neighborId)) return
-
-      const currentPoint = navigationNodes[current]
-      const neighborPoint = navigationNodes[neighborId]
-
-      const distance = Math.hypot(
-        neighborPoint.x - currentPoint.x,
-        neighborPoint.y - currentPoint.y
-      )
+    navigationGraph[current].forEach(({ node, distance }) => {
+      if (!unvisited.has(node)) return
 
       const newDistance = distances[current] + distance
 
-      if (newDistance < distances[neighborId]) {
-        distances[neighborId] = newDistance
-        previous[neighborId] = current
+      if (newDistance < distances[node]) {
+        distances[node] = newDistance
+        previous[node] = current
       }
     })
-
-    unvisited.delete(current)
   }
 
-  if (startNode !== destinationNode && !previous[destinationNode]) {
+  if (startNode !== destinationNode && previous[destinationNode] === undefined) {
     return null
   }
 
@@ -142,33 +205,76 @@ function findShortestRoute(startNode, destinationNode) {
   return path
 }
 
-// Convert route node IDs into actual drawing coordinates.
-function getRouteCoordinates(path) {
-  return path.map((nodeId) => navigationNodes[nodeId])
-}
+// Combine all searchable destinations.
+const allLocations = floors.flatMap((floor) =>
+  floor.rooms.map((room) => ({
+    ...room,
+    floorId: floor.id,
+    floorName: floor.name,
+  }))
+)
+
+const entranceLocations = floors.map((floor) => ({
+  id: `${floor.id}Entrance`,
+  name: `${floor.name} Entrance`,
+  type: 'Entrance',
+  node: `${floor.id === 'ground' ? 'g' : 'f'}_entrance`,
+  floorId: floor.id,
+  floorName: floor.name,
+}))
+
+const selectableLocations = [...entranceLocations, ...allLocations]
 
 function FloorNavigation() {
-  const [startPoint, setStartPoint] = useState('entrance')
+  const [currentFloor, setCurrentFloor] = useState('ground')
+  const [startPoint, setStartPoint] = useState('groundEntrance')
   const [destination, setDestination] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
   const [route, setRoute] = useState([])
   const [message, setMessage] = useState('')
 
+  const activeFloor = floors.find((floor) => floor.id === currentFloor)
+
   const filteredLocations = useMemo(() => {
-    return locations.filter((location) =>
+    return selectableLocations.filter((location) =>
       location.name.toLowerCase().includes(searchTerm.toLowerCase())
     )
   }, [searchTerm])
 
-  const startLocation = locations.find(
+  const startLocation = selectableLocations.find(
     (location) => location.id === startPoint
   )
 
-  const destinationLocation = locations.find(
+  const destinationLocation = selectableLocations.find(
     (location) => location.id === destination
   )
 
-  const routeCoordinates = getRouteCoordinates(route)
+  // Keep only the route points belonging to the floor currently displayed.
+  const routeSegments = useMemo(() => {
+    const segments = []
+    let currentSegment = []
+
+    route.forEach((nodeId) => {
+      const node = navigationNodes[nodeId]
+
+      if (node.floor === currentFloor) {
+        currentSegment.push(node)
+      } else if (currentSegment.length > 0) {
+        segments.push(currentSegment)
+        currentSegment = []
+      }
+    })
+
+    if (currentSegment.length > 0) {
+      segments.push(currentSegment)
+    }
+
+    return segments
+  }, [route, currentFloor])
+
+  const floorRoute = route.filter(
+    (nodeId) => navigationNodes[nodeId].floor === currentFloor
+  )
 
   function handleFindRoute(event) {
     event.preventDefault()
@@ -185,11 +291,11 @@ function FloorNavigation() {
       return
     }
 
-    const start = locations.find(
+    const start = selectableLocations.find(
       (location) => location.id === startPoint
     )
 
-    const end = locations.find(
+    const end = selectableLocations.find(
       (location) => location.id === destination
     )
 
@@ -202,21 +308,35 @@ function FloorNavigation() {
     const result = findShortestRoute(start.node, end.node)
 
     if (!result) {
-      setMessage('No valid corridor route could be found.')
+      setMessage('No valid route could be found.')
       setRoute([])
       return
     }
 
     setRoute(result)
+    setCurrentFloor(start.floorId)
+
+    const crossesFloors = start.floorId !== end.floorId
 
     setMessage(
-      `Route found! Walk through the corridors to reach ${end.name}.`
+      crossesFloors
+        ? `Route found! Use the escalator to travel from ${start.floorName} to ${end.floorName}.`
+        : `Route found! Follow the corridors to ${end.name}.`
     )
   }
 
   function selectSearchResult(location) {
     setDestination(location.id)
     setSearchTerm(location.name)
+    setMessage('')
+    setRoute([])
+  }
+
+  function changeFloor(floorId) {
+    setCurrentFloor(floorId)
+  }
+
+  function clearRoute() {
     setRoute([])
     setMessage('')
   }
@@ -238,15 +358,15 @@ function FloorNavigation() {
           <div className="flex flex-wrap items-center justify-between gap-5">
             <div>
               <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-[var(--primary)]">
-                Blueprint Office Centre
+                Blueprint Shopping Mall
               </p>
 
               <h1 className="text-2xl font-bold">
-                2D Floor Navigation
+                2D Mall Navigation
               </h1>
 
               <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                Ground Floor · Demonstration Building
+                Two-floor shopping mall · Interactive demonstration
               </p>
             </div>
 
@@ -267,14 +387,14 @@ function FloorNavigation() {
             <div className="mb-5 flex items-center gap-2">
               <Compass size={20} className="text-[var(--primary)]" />
               <h2 className="text-lg font-bold">
-                Indoor Route Planner
+                Mall Route Planner
               </h2>
             </div>
 
             <form onSubmit={handleFindRoute} className="space-y-4">
               <div>
                 <label className="mb-2 block text-sm font-semibold">
-                  Search for a room
+                  Search for a destination
                 </label>
 
                 <div className="relative">
@@ -286,7 +406,7 @@ function FloorNavigation() {
                   <input
                     value={searchTerm}
                     onChange={(event) => setSearchTerm(event.target.value)}
-                    placeholder="Try Office 101..."
+                    placeholder="Try Food Court..."
                     className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] py-3 pl-10 pr-3 text-sm outline-none focus:border-[var(--primary)]"
                   />
                 </div>
@@ -306,13 +426,13 @@ function FloorNavigation() {
                           </span>
 
                           <span className="text-xs text-[var(--text-secondary)]">
-                            {location.type}
+                            {location.floorName} · {location.type}
                           </span>
                         </button>
                       ))
                     ) : (
                       <p className="p-3 text-sm text-[var(--text-secondary)]">
-                        No matching rooms found.
+                        No matching destinations found.
                       </p>
                     )}
                   </div>
@@ -329,14 +449,13 @@ function FloorNavigation() {
                   value={startPoint}
                   onChange={(event) => {
                     setStartPoint(event.target.value)
-                    setRoute([])
-                    setMessage('')
+                    clearRoute()
                   }}
                   className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-3 text-sm"
                 >
-                  {locations.map((location) => (
+                  {selectableLocations.map((location) => (
                     <option key={location.id} value={location.id}>
-                      {location.name}
+                      {location.name} ({location.floorName})
                     </option>
                   ))}
                 </select>
@@ -352,16 +471,15 @@ function FloorNavigation() {
                   value={destination}
                   onChange={(event) => {
                     setDestination(event.target.value)
-                    setRoute([])
-                    setMessage('')
+                    clearRoute()
                   }}
                   className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-3 text-sm"
                 >
                   <option value="">Choose a destination</option>
 
-                  {locations.map((location) => (
+                  {selectableLocations.map((location) => (
                     <option key={location.id} value={location.id}>
-                      {location.name}
+                      {location.name} ({location.floorName})
                     </option>
                   ))}
                 </select>
@@ -390,7 +508,7 @@ function FloorNavigation() {
             </div>
 
             {route.length > 0 && startLocation && destinationLocation ? (
-              <div className="space-y-3">
+              <div className="space-y-4">
                 <div className="flex items-center gap-2 text-sm font-semibold">
                   <MapPin size={17} className="text-green-600" />
                   {startLocation.name}
@@ -398,11 +516,15 @@ function FloorNavigation() {
 
                 <div className="ml-2 border-l-2 border-[var(--primary)] py-2 pl-4">
                   <p className="text-sm">
-                    Follow the connecting corridors.
+                    Follow the marked corridor route.
                   </p>
-                  <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                    The route avoids room interiors.
-                  </p>
+
+                  {startLocation.floorId !== destinationLocation.floorId && (
+                    <div className="mt-3 flex items-center gap-2 text-sm font-semibold">
+                      <ArrowUpDown size={17} className="text-[var(--primary)]" />
+                      Take the escalator to {destinationLocation.floorName}.
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-2 text-sm font-semibold">
@@ -414,6 +536,14 @@ function FloorNavigation() {
                   <Clock size={15} className="mr-2 inline" />
                   {route.length - 1} navigation sections
                 </div>
+
+                <button
+                  type="button"
+                  onClick={clearRoute}
+                  className="w-full rounded-lg border border-[var(--border)] px-4 py-2 text-sm hover:bg-[var(--surface-elevated)]"
+                >
+                  Clear Route
+                </button>
               </div>
             ) : (
               <div className="py-5 text-center">
@@ -425,22 +555,54 @@ function FloorNavigation() {
                 <p className="font-semibold">No route selected</p>
 
                 <p className="mt-2 text-sm text-[var(--text-secondary)]">
-                  Search for a room, select it and press Find Shortest Route.
+                  Select a starting point and destination to get directions.
                 </p>
               </div>
             )}
           </section>
+
+          <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
+            <div className="mb-3 flex items-center gap-2">
+              <Building2 size={20} className="text-[var(--primary)]" />
+              <h2 className="font-bold">Mall Facilities</h2>
+            </div>
+
+            <div className="space-y-2 text-sm text-[var(--text-secondary)]">
+              <p>10 destinations across two floors</p>
+              <p>Central escalator connection</p>
+              <p>Corridor-based route calculation</p>
+            </div>
+          </section>
         </aside>
 
         <section className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] lg:col-span-8">
-          <div className="border-b border-[var(--border)] bg-[var(--surface-elevated)] px-5 py-4">
-            <h2 className="font-bold">
-              Blueprint Office Centre · Ground Floor
-            </h2>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface-elevated)] px-5 py-4">
+            <div>
+              <h2 className="font-bold">
+                Blueprint Shopping Mall · {activeFloor.name}
+              </h2>
 
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              Illustrative floor plan · Not to scale
-            </p>
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                Illustrative mall layout · Not to scale
+              </p>
+            </div>
+
+            <div className="flex gap-2">
+              {floors.map((floor) => (
+                <button
+                  key={floor.id}
+                  type="button"
+                  onClick={() => changeFloor(floor.id)}
+                  className={`rounded-lg px-3 py-2 text-sm font-semibold ${
+                    currentFloor === floor.id
+                      ? 'bg-[var(--primary)] text-white'
+                      : 'border border-[var(--border)] hover:bg-[var(--surface)]'
+                  }`}
+                >
+                  {floor.shortName}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="bg-[#F5EFE8] p-2 sm:p-5">
@@ -448,8 +610,9 @@ function FloorNavigation() {
               viewBox="0 0 800 560"
               className="w-full rounded-lg bg-[#FBF8F5]"
               role="img"
-              aria-label="Blueprint Office Centre ground floor plan"
+              aria-label={`${activeFloor.name} shopping mall floor plan`}
             >
+              {/* Outer building boundary */}
               <rect
                 x="35"
                 y="45"
@@ -461,7 +624,7 @@ function FloorNavigation() {
                 strokeWidth="8"
               />
 
-              {/* Connecting corridors */}
+              {/* Main horizontal corridor */}
               <rect
                 x="55"
                 y="240"
@@ -472,6 +635,7 @@ function FloorNavigation() {
                 strokeWidth="2"
               />
 
+              {/* Lower connecting corridor */}
               <rect
                 x="300"
                 y="340"
@@ -482,7 +646,7 @@ function FloorNavigation() {
                 strokeWidth="2"
               />
 
-              {/* Rooms */}
+              {/* Upper shops */}
               <rect
                 x="55"
                 y="65"
@@ -513,6 +677,7 @@ function FloorNavigation() {
                 strokeWidth="3"
               />
 
+              {/* Lower facilities */}
               <rect
                 x="55"
                 y="340"
@@ -533,20 +698,25 @@ function FloorNavigation() {
                 strokeWidth="3"
               />
 
-              {/* Room labels */}
+              {/* Dynamic room names */}
               <g
                 fill="#39291D"
                 fontSize="17"
                 fontWeight="600"
                 textAnchor="middle"
               >
-                <text x="160" y="145">Conference Room</text>
-                <text x="400" y="145">Office 101</text>
-                <text x="640" y="145">Office 102</text>
-                <text x="160" y="415">Reception</text>
-                <text x="640" y="415">Restrooms</text>
+                {activeFloor.rooms.map((room) => (
+                  <text
+                    key={room.id}
+                    x={room.x}
+                    y={room.y}
+                  >
+                    {room.name}
+                  </text>
+                ))}
               </g>
 
+              {/* Corridor labels */}
               <text
                 x="400"
                 y="292"
@@ -560,7 +730,7 @@ function FloorNavigation() {
 
               <text
                 x="400"
-                y="370"
+                y="365"
                 fill="#6D5947"
                 fontSize="12"
                 textAnchor="middle"
@@ -568,27 +738,37 @@ function FloorNavigation() {
                 CONNECTING CORRIDOR
               </text>
 
+              {/* Escalator area */}
+              <rect
+                x="350"
+                y="405"
+                width="100"
+                height="55"
+                rx="5"
+                fill="#D6B995"
+                stroke="#8A5A32"
+                strokeWidth="2"
+              />
+
+              <path
+                d="M 365 445 L 435 415 M 365 455 L 435 425"
+                stroke="#765035"
+                strokeWidth="3"
+                fill="none"
+              />
+
               <text
                 x="400"
-                y="535"
+                y="475"
                 fill="#39291D"
-                fontSize="14"
+                fontSize="12"
                 fontWeight="600"
                 textAnchor="middle"
               >
-                MAIN ENTRANCE
+                ESCALATOR
               </text>
 
-              {/* Room door openings */}
-              <g stroke="#8A5A32" strokeWidth="5">
-                <path d="M 265 380 L 265 400" />
-                <path d="M 535 380 L 535 400" />
-                <path d="M 150 240 L 170 240" />
-                <path d="M 390 240 L 410 240" />
-                <path d="M 630 240 L 650 240" />
-              </g>
-
-              {/* Main entrance */}
+              {/* Entrance marker */}
               <path
                 d="M 365 510 L 435 510"
                 stroke="#15803D"
@@ -604,40 +784,55 @@ function FloorNavigation() {
                 strokeWidth="3"
               />
 
-              {/* Draw the calculated corridor route */}
-              {routeCoordinates.length > 1 && (
-                <>
-                  <polyline
-                    points={routeCoordinates
-                      .map((point) => `${point.x},${point.y}`)
-                      .join(' ')}
-                    fill="none"
-                    stroke="#B45309"
-                    strokeWidth="9"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeDasharray="14 8"
-                  />
+              <text
+                x="400"
+                y="535"
+                fill="#39291D"
+                fontSize="14"
+                fontWeight="600"
+                textAnchor="middle"
+              >
+                MAIN ENTRANCE
+              </text>
 
-                  {routeCoordinates.map((point, index) => (
-                    <circle
-                      key={`${point.x}-${point.y}-${index}`}
-                      cx={point.x}
-                      cy={point.y}
-                      r={index === 0 || index === routeCoordinates.length - 1 ? 11 : 6}
-                      fill={
-                        index === 0
-                          ? '#15803D'
-                          : index === routeCoordinates.length - 1
-                            ? '#B45309'
-                            : '#FFFFFF'
-                      }
-                      stroke="#39291D"
-                      strokeWidth="3"
-                    />
-                  ))}
-                </>
-              )}
+              {/* Draw the calculated route for this floor */}
+              {routeSegments.map((segment, index) => (
+                <polyline
+                  key={index}
+                  points={segment
+                    .map((point) => `${point.x},${point.y}`)
+                    .join(' ')}
+                  fill="none"
+                  stroke="#B45309"
+                  strokeWidth="9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeDasharray="14 8"
+                />
+              ))}
+
+              {/* Route waypoint markers */}
+              {floorRoute.map((nodeId, index) => {
+                const point = navigationNodes[nodeId]
+
+                return (
+                  <circle
+                    key={`${nodeId}-${index}`}
+                    cx={point.x}
+                    cy={point.y}
+                    r={index === 0 || index === floorRoute.length - 1 ? 11 : 6}
+                    fill={
+                      index === 0
+                        ? '#15803D'
+                        : index === floorRoute.length - 1
+                          ? '#B45309'
+                          : '#FFFFFF'
+                    }
+                    stroke="#39291D"
+                    strokeWidth="3"
+                  />
+                )
+              })}
             </svg>
           </div>
 
@@ -654,7 +849,7 @@ function FloorNavigation() {
 
             <span className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
               <span className="h-3 w-3 rounded-full border border-[#8A5A32] bg-[#E5D2BE]" />
-              Rooms
+              Shops and facilities
             </span>
           </div>
         </section>
