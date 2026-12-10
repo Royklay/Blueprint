@@ -7,7 +7,6 @@ import {
   Bot,
   Building2,
   Route,
-  Search,
   Navigation
 } from 'lucide-react'
 
@@ -15,7 +14,7 @@ function HomePage() {
   return (
     <div className="w-full">
 
-      {/*  HERO SECTION  */}
+      {/* Hero section */}
       <section className="bg-[var(--surface)] border-b border-[var(--border)]">
 
         <div className="max-w-7xl mx-auto px-6 py-16 lg:py-24 grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
@@ -23,7 +22,7 @@ function HomePage() {
           {/* Hero text and buttons */}
           <div className="flex flex-col gap-6">
 
-            {/* Small introduction badge */}
+            {/* Introduction badge */}
             <div className="inline-flex items-center gap-2 self-start px-3 py-2 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)]">
               <Compass size={16} className="text-[var(--primary)]" />
 
@@ -68,7 +67,7 @@ function HomePage() {
 
             </div>
 
-            {/* Short platform highlights */}
+            {/* Platform highlights */}
             <div className="grid grid-cols-3 gap-4 border-t border-[var(--border)] pt-6 mt-4">
 
               <div>
@@ -104,22 +103,25 @@ function HomePage() {
             <div className="rounded-xl overflow-hidden border border-[var(--border)] bg-[var(--surface-elevated)] shadow-lg">
 
               <img
-                src="https://lh3.googleusercontent.com/aida/ALJJyrB_57jB-5S2lERX58szzWKthIsIzVcSDGyutzDwUALYXZ4DcuOG3nh6_7kYVVqtaBIWBTgA0aYjmkqhPAG6mvr_alTeRIXm6yLrHAYP58Tj3k9k7Ri5X4rdSGDORc545d0j4R13ENLfu-uLzQClHvkQ1d_yJMFrxEniskvS5t6pc0UNRZQkATTQTY52Z6_QQ2Dw9tB3qjWgoRLHR6oXQ6BOEkizxrp67nyzU1PVrPR4CUtFzCv9Ob-IKAsf6KK-RQ"
-                alt="Modern building architectural visualization"
+                src="https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1200&q=85"
+                alt="Modern glass office building viewed from below"
                 className="w-full h-72 md:h-96 object-cover"
+                loading="eager"
+                onError={(event) => {
+                  event.currentTarget.onerror = null
+                  event.currentTarget.src =
+                    'https://images.unsplash.com/photo-1497366754035-f200968a6e72?auto=format&fit=crop&w=1200&q=85'
+                }}
               />
 
             </div>
-
-            
 
           </div>
 
         </div>
       </section>
 
-
-      {/*  CORE CAPABILITIES */}
+      {/* Core capabilities */}
       <section className="max-w-7xl mx-auto px-6 py-20">
 
         <div className="max-w-2xl mb-12">
@@ -143,7 +145,7 @@ function HomePage() {
         {/* Feature cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
 
-          {/* Indoor navigation card */}
+          {/* Indoor navigation */}
           <article className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-6 hover:-translate-y-1 transition-transform">
 
             <div className="w-12 h-12 flex items-center justify-center rounded-lg bg-[var(--surface-elevated)] text-[var(--primary)] mb-5">
@@ -161,7 +163,7 @@ function HomePage() {
 
           </article>
 
-          {/* 2D floor plans card */}
+          {/* 2D floor plans */}
           <article className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-6 hover:-translate-y-1 transition-transform">
 
             <div className="w-12 h-12 flex items-center justify-center rounded-lg bg-[var(--surface-elevated)] text-[var(--primary)] mb-5">
@@ -179,7 +181,7 @@ function HomePage() {
 
           </article>
 
-          {/* 3D exploration card */}
+          {/* 3D exploration */}
           <article className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-6 hover:-translate-y-1 transition-transform">
 
             <div className="w-12 h-12 flex items-center justify-center rounded-lg bg-[var(--surface-elevated)] text-[var(--primary)] mb-5">
@@ -197,7 +199,7 @@ function HomePage() {
 
           </article>
 
-          {/* AI assistant card */}
+          {/* AI assistant */}
           <article className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-6 hover:-translate-y-1 transition-transform">
 
             <div className="w-12 h-12 flex items-center justify-center rounded-lg bg-[var(--surface-elevated)] text-[var(--primary)] mb-5">
@@ -218,8 +220,7 @@ function HomePage() {
         </div>
       </section>
 
-
-      {/* HOW BLUEPRINT WORKS */}
+      {/* How Blueprint works */}
       <section className="bg-[var(--surface-elevated)] border-y border-[var(--border)]">
 
         <div className="max-w-7xl mx-auto px-6 py-20">
@@ -301,8 +302,7 @@ function HomePage() {
         </div>
       </section>
 
-
-      {/*  FINAL CALL TO ACTION  */}
+      {/* Final call to action */}
       <section className="max-w-7xl mx-auto px-6 py-20">
 
         <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-8 md:p-12 flex flex-col md:flex-row items-center justify-between gap-8">
