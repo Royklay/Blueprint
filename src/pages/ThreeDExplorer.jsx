@@ -1,21 +1,42 @@
-import { useEffect, useRef } from 'react'
-import * as THREE from 'three'
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { RotateCcw, Map, Building2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import * as THREE from 'three'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls'
+import {
+  ArrowLeft,
+  RotateCcw,
+  ZoomIn,
+  Layers,
+} from 'lucide-react'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
+
+// Convert the 2D floor-plan coordinates into 3D world coordinates.
+function toWorldX(x) {
+  return (x - 400) / 40
+}
+
+function toWorldZ(y) {
+  return (y - 277) / 40
+}
 
 function ThreeDExplorer() {
   const mountRef = useRef(null)
   const controlsRef = useRef(null)
+  const cameraRef = useRef(null)
+  const groundGroupRef = useRef(null)
+  const firstGroupRef = useRef(null)
+
+  const [selectedFloor, setSelectedFloor] = useState('both')
 
   useEffect(() => {
     const container = mountRef.current
+
     if (!container) return
 
+    // Create the scene and camera.
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color('#E9DED1')
+    scene.background = new THREE.Color('#d8c9b8')
 
     const camera = new THREE.PerspectiveCamera(
       45,
@@ -23,139 +44,389 @@ function ThreeDExplorer() {
       0.1,
       1000
     )
-    camera.position.set(13, 13, 17)
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true })
+    camera.position.set(18, 17, 21)
+    cameraRef.current = camera
+
+    // Create the renderer.
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+    })
+
     renderer.setSize(container.clientWidth, container.clientHeight)
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     renderer.shadowMap.enabled = true
     renderer.shadowMap.type = THREE.PCFSoftShadowMap
+
     container.appendChild(renderer.domElement)
 
-    // Lighting
-    scene.add(new THREE.AmbientLight(0xffffff, 2))
-
-    const sunlight = new THREE.DirectionalLight(0xffffff, 2.5)
-    sunlight.position.set(8, 16, 10)
-    sunlight.castShadow = true
-    scene.add(sunlight)
-
-    // Camera controls
+    // Allow users to rotate, zoom and move around the mall.
     const controls = new OrbitControls(camera, renderer.domElement)
     controls.enableDamping = true
-    controls.dampingFactor = 0.06
-    controls.minDistance = 9
-    controls.maxDistance = 30
+    controls.dampingFactor = 0.05
     controls.maxPolarAngle = Math.PI / 2.05
-    controls.target.set(0, 0, 0)
+    controls.minDistance = 8
+    controls.maxDistance = 45
+    controls.target.set(0, 2.3, 0)
+
     controlsRef.current = controls
 
-    const materials = {
-      floor: new THREE.MeshStandardMaterial({ color: '#E5D2BE', roughness: 0.9 }),
-      corridor: new THREE.MeshStandardMaterial({ color: '#F9F5EF', roughness: 0.9 }),
-      wall: new THREE.MeshStandardMaterial({ color: '#8A5A32', roughness: 0.8 }),
-      roomWall: new THREE.MeshStandardMaterial({ color: '#C89B6E', roughness: 0.8 }),
-      glass: new THREE.MeshStandardMaterial({
-        color: '#B7C9D0',
-        transparent: true,
-        opacity: 0.35,
-        roughness: 0.2,
-      }),
-      furniture: new THREE.MeshStandardMaterial({ color: '#765035' }),
-      darkFurniture: new THREE.MeshStandardMaterial({ color: '#39291D' }),
-    }
+    // Lighting.
+    const ambientLight = new THREE.AmbientLight('#ffffff', 2)
+    scene.add(ambientLight)
 
-    // Helper for adding 3D boxes.
-    function addBox(width, height, depth, x, y, z, material, castShadow = true) {
-      const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(width, height, depth),
-        material
-      )
+    const mainLight = new THREE.DirectionalLight('#ffffff', 2.5)
+    mainLight.position.set(10, 20, 10)
+    mainLight.castShadow = true
+    scene.add(mainLight)
+
+    const fillLight = new THREE.DirectionalLight('#f1d9bd', 1)
+    fillLight.position.set(-10, 10, -10)
+    scene.add(fillLight)
+
+    // Materials used throughout the mall.
+    const wallMaterial = new THREE.MeshStandardMaterial({
+      color: '#d6c3ad',
+    })
+
+    const darkWallMaterial = new THREE.MeshStandardMaterial({
+      color: '#76543b',
+    })
+
+    const floorMaterial = new THREE.MeshStandardMaterial({
+      color: '#eadfd1',
+    })
+
+    const corridorMaterial = new THREE.MeshStandardMaterial({
+      color: '#f8f3ec',
+    })
+
+    const glassMaterial = new THREE.MeshStandardMaterial({
+      color: '#9bbbc5',
+      transparent: true,
+      opacity: 0.45,
+    })
+
+    const furnitureMaterial = new THREE.MeshStandardMaterial({
+      color: '#9a704d',
+    })
+
+    const darkFurnitureMaterial = new THREE.MeshStandardMaterial({
+      color: '#45372d',
+    })
+
+    // Create a box with its centre positioned at the given coordinates.
+    function addBox(
+      group,
+      width,
+      height,
+      depth,
+      x,
+      y,
+      z,
+      material,
+      castShadow = true
+    ) {
+      const geometry = new THREE.BoxGeometry(width, height, depth)
+      const mesh = new THREE.Mesh(geometry, material)
+
       mesh.position.set(x, y, z)
       mesh.castShadow = castShadow
       mesh.receiveShadow = true
-      scene.add(mesh)
+
+      group.add(mesh)
       return mesh
     }
 
-    // Building floor: same proportions as the 2D floor plan.
-    addBox(20, 0.35, 12, 0, -0.25, 0, materials.floor, false)
+    // Add a wall between two points from the 2D floor plan.
+    function addWall(group, x1, z1, x2, z2, floorY) {
+      const startX = toWorldX(x1)
+      const startZ = toWorldZ(z1)
+      const endX = toWorldX(x2)
+      const endZ = toWorldZ(z2)
 
-    // Main corridor and connecting corridor.
-    addBox(18.5, 0.04, 2.5, 0, 0, 0, materials.corridor, false)
-    addBox(5, 0.04, 3.8, 0, 0, 3.1, materials.corridor, false)
+      const length = Math.hypot(endX - startX, endZ - startZ)
+      const horizontal = Math.abs(z2 - z1) < 0.01
 
-    // Outer walls. The front side has an entrance opening.
-    addBox(20, 1.8, 0.25, 0, 0.9, -6, materials.wall)
-    addBox(0.25, 1.8, 12, -10, 0.9, 0, materials.wall)
-    addBox(0.25, 1.8, 12, 10, 0.9, 0, materials.wall)
-    addBox(7.5, 1.8, 0.25, -6.25, 0.9, 6, materials.wall)
-    addBox(7.5, 1.8, 0.25, 6.25, 0.9, 6, materials.wall)
+      const wall = addBox(
+        group,
+        horizontal ? length : 0.15,
+        2.4,
+        horizontal ? 0.15 : length,
+        (startX + endX) / 2,
+        floorY + 1.2,
+        (startZ + endZ) / 2,
+        wallMaterial
+      )
 
-    // Room partitions corresponding to the 2D floor plan.
-    // Conference Room
-    addBox(0.18, 1.8, 4.5, -6.5, 0.9, -3.75, materials.roomWall)
-    addBox(4.5, 1.8, 0.18, -8.25, 0.9, -6, materials.roomWall)
-    addBox(4.5, 1.8, 0.18, -8.25, 0.9, -1.5, materials.roomWall)
+      return wall
+    }
 
-    // Office 101
-    addBox(0.18, 1.8, 4.5, 0, 0.9, -3.75, materials.roomWall)
-    addBox(4.5, 1.8, 0.18, -2.25, 0.9, -6, materials.roomWall)
-    addBox(4.5, 1.8, 0.18, -2.25, 0.9, -1.5, materials.roomWall)
+    // Create text labels that face the camera.
+    function addLabel(group, text, x, z, y, size = 1.4) {
+      const canvas = document.createElement('canvas')
+      canvas.width = 512
+      canvas.height = 128
 
-    // Office 102
-    addBox(0.18, 1.8, 4.5, 6.5, 0.9, -3.75, materials.roomWall)
-    addBox(4.5, 1.8, 0.18, 8.25, 0.9, -6, materials.roomWall)
-    addBox(4.5, 1.8, 0.18, 8.25, 0.9, -1.5, materials.roomWall)
+      const context = canvas.getContext('2d')
+      context.fillStyle = '#382719'
+      context.font = 'bold 42px Arial'
+      context.textAlign = 'center'
+      context.textBaseline = 'middle'
+      context.fillText(text, 256, 64)
 
-    // Reception and staff rooms at the front of the building.
-    addBox(0.18, 1.8, 3.3, -6.5, 0.9, 4.35, materials.roomWall)
-    addBox(4.5, 1.8, 0.18, -8.25, 0.9, 6, materials.roomWall)
-    addBox(4.5, 1.8, 0.18, -8.25, 0.9, 2.7, materials.roomWall)
+      const texture = new THREE.CanvasTexture(canvas)
+      const material = new THREE.SpriteMaterial({
+        map: texture,
+        transparent: true,
+      })
 
-    addBox(0.18, 1.8, 3.3, 6.5, 0.9, 4.35, materials.roomWall)
-    addBox(4.5, 1.8, 0.18, 8.25, 0.9, 6, materials.roomWall)
-    addBox(4.5, 1.8, 0.18, 8.25, 0.9, 2.7, materials.roomWall)
+      const sprite = new THREE.Sprite(material)
+      sprite.position.set(toWorldX(x), y, toWorldZ(z))
+      sprite.scale.set(size * 2.8, size * 0.7, 1)
 
-    // Simple furniture to make each room easier to recognise.
-    // Conference table and chairs
-    addBox(2.2, 0.18, 1, -8.25, 0.65, -3.8, materials.furniture)
-    addBox(0.45, 0.5, 0.45, -9, 0.45, -3.8, materials.darkFurniture)
-    addBox(0.45, 0.5, 0.45, -7.5, 0.45, -3.8, materials.darkFurniture)
+      group.add(sprite)
+    }
 
-    // Office 101 desk
-    addBox(2, 0.18, 1, -2.3, 0.65, -3.8, materials.furniture)
-    addBox(0.5, 0.7, 0.5, -2.3, 0.4, -2.8, materials.darkFurniture)
+    // Add simple shelves and counters to make the shops feel occupied.
+    function addShopFurniture(group, x, z, floorY) {
+      addBox(
+        group,
+        2.2,
+        0.9,
+        0.65,
+        toWorldX(x),
+        floorY + 0.45,
+        toWorldZ(z),
+        furnitureMaterial
+      )
 
-    // Office 102 desk
-    addBox(2, 0.18, 1, 8.2, 0.65, -3.8, materials.furniture)
-    addBox(0.5, 0.7, 0.5, 8.2, 0.4, -2.8, materials.darkFurniture)
+      addBox(
+        group,
+        1.5,
+        0.35,
+        0.5,
+        toWorldX(x),
+        floorY + 1.1,
+        toWorldZ(z),
+        darkFurnitureMaterial
+      )
+    }
 
-    // Reception desk
-    addBox(2.4, 0.25, 0.8, -8.1, 0.7, 4.5, materials.furniture)
+    // Build one complete mall floor.
+    function buildFloor(group, floorY, floorNumber) {
+      // Main floor surface.
+      addBox(
+        group,
+        18.25,
+        0.25,
+        11.6,
+        0,
+        floorY - 0.125,
+        toWorldZ(277),
+        floorMaterial,
+        false
+      )
 
-    // Break room table
-    addBox(1.8, 0.18, 1, 0, 0.65, 4.2, materials.furniture)
+      // Main horizontal corridor.
+      addBox(
+        group,
+        17.25,
+        0.08,
+        2.5,
+        0,
+        floorY + 0.02,
+        toWorldZ(290),
+        corridorMaterial,
+        false
+      )
 
-    // Restroom divider walls and simple fixtures
-    addBox(0.15, 1.5, 1.2, 8.5, 0.75, 3.5, materials.roomWall)
-    addBox(0.15, 1.5, 1.2, 8.5, 0.75, 5, materials.roomWall)
+      // Lower connecting corridor.
+      addBox(
+        group,
+        5,
+        0.08,
+        3.75,
+        0,
+        floorY + 0.025,
+        toWorldZ(415),
+        corridorMaterial,
+        false
+      )
 
-    // A clear entrance marker.
-    const entranceMarker = new THREE.Mesh(
-      new THREE.BoxGeometry(2, 0.06, 0.3),
-      new THREE.MeshStandardMaterial({ color: '#15803D' })
+      // Outer walls.
+      addWall(group, 35, 45, 765, 45, floorY)
+      addWall(group, 35, 45, 35, 510, floorY)
+      addWall(group, 765, 45, 765, 510, floorY)
+      addWall(group, 35, 510, 365, 510, floorY)
+      addWall(group, 435, 510, 765, 510, floorY)
+
+      // Upper shop walls.
+      addWall(group, 55, 65, 745, 65, floorY)
+      addWall(group, 55, 65, 55, 240, floorY)
+      addWall(group, 265, 65, 265, 240, floorY)
+      addWall(group, 285, 65, 285, 240, floorY)
+      addWall(group, 515, 65, 515, 240, floorY)
+      addWall(group, 535, 65, 535, 240, floorY)
+      addWall(group, 745, 65, 745, 240, floorY)
+
+      // Leave openings for the three upper shop entrances.
+      addWall(group, 55, 240, 165, 240, floorY)
+      addWall(group, 215, 240, 365, 240, floorY)
+      addWall(group, 435, 240, 575, 240, floorY)
+      addWall(group, 645, 240, 745, 240, floorY)
+
+      // Lower facility walls.
+      addWall(group, 55, 340, 265, 340, floorY)
+      addWall(group, 535, 340, 745, 340, floorY)
+
+      addWall(group, 55, 340, 55, 490, floorY)
+      addWall(group, 745, 340, 745, 490, floorY)
+
+      // Door openings on the sides of the lower facilities.
+      addWall(group, 265, 340, 265, 360, floorY)
+      addWall(group, 265, 400, 265, 490, floorY)
+      addWall(group, 535, 340, 535, 360, floorY)
+      addWall(group, 535, 400, 535, 490, floorY)
+
+      addWall(group, 55, 490, 265, 490, floorY)
+      addWall(group, 535, 490, 745, 490, floorY)
+
+      // Shop names.
+      const upperNames =
+        floorNumber === 0
+          ? ['FASHION BOUTIQUE', 'ELECTRONICS', 'SUPERMARKET']
+          : ['FOOD COURT', 'CINEMA', 'BOOKSTORE']
+
+      addLabel(group, upperNames[0], 160, 155, floorY + 2.15)
+      addLabel(group, upperNames[1], 400, 155, floorY + 2.15)
+      addLabel(group, upperNames[2], 640, 155, floorY + 2.15)
+
+      const lowerNames =
+        floorNumber === 0
+          ? ['INFORMATION DESK', 'RESTROOMS']
+          : ['KIDS ZONE', 'RESTROOMS']
+
+      addLabel(group, lowerNames[0], 160, 415, floorY + 2.15)
+      addLabel(group, lowerNames[1], 640, 415, floorY + 2.15)
+
+      addLabel(group, 'MAIN CORRIDOR', 400, 290, floorY + 0.4, 1)
+
+      // Simple furniture inside the shops.
+      addShopFurniture(group, 120, 185, floorY)
+      addShopFurniture(group, 400, 190, floorY)
+      addShopFurniture(group, 680, 185, floorY)
+
+      // A few display shelves in the shops.
+      addBox(
+        group, 0.7, 1.5, 1.8,
+        toWorldX(100), floorY + 0.75, toWorldZ(115),
+        darkFurnitureMaterial
+      )
+
+      addBox(
+        group, 0.7, 1.5, 1.8,
+        toWorldX(700), floorY + 0.75, toWorldZ(115),
+        darkFurnitureMaterial
+      )
+
+      // Entrance marker.
+      addBox(
+        group,
+        1.7,
+        0.15,
+        0.25,
+        0,
+        floorY + 0.12,
+        toWorldZ(500),
+        darkWallMaterial
+      )
+
+      addLabel(group, 'MAIN ENTRANCE', 400, 500, floorY + 0.7, 0.9)
+    }
+
+    // Separate groups make it possible to show one floor at a time.
+    const groundGroup = new THREE.Group()
+    const firstGroup = new THREE.Group()
+
+    scene.add(groundGroup)
+    scene.add(firstGroup)
+
+    groundGroupRef.current = groundGroup
+    firstGroupRef.current = firstGroup
+
+    buildFloor(groundGroup, 0, 0)
+    buildFloor(firstGroup, 5, 1)
+
+    // Make the first-floor platform slightly transparent.
+    firstGroup.traverse((object) => {
+      if (object.isMesh && object.geometry.type === 'BoxGeometry') {
+        if (object.position.y < 5) {
+          object.material = object.material.clone()
+          object.material.transparent = true
+          object.material.opacity = 0.78
+          object.material.depthWrite = false
+        }
+      }
+    })
+
+    // Build the central escalator connecting the two floors.
+    const escalatorGroup = new THREE.Group()
+    scene.add(escalatorGroup)
+
+    const stepCount = 16
+
+    for (let i = 0; i < stepCount; i++) {
+      const progress = i / (stepCount - 1)
+      const stepY = 0.25 + progress * 4.5
+      const stepZ = toWorldZ(380) - progress * 2.5
+
+      addBox(
+        escalatorGroup,
+        1.4,
+        0.16,
+        0.32,
+        0,
+        stepY,
+        stepZ,
+        darkFurnitureMaterial
+      )
+    }
+
+    // Escalator side rails.
+    addBox(
+      escalatorGroup,
+      0.12,
+      4.7,
+      0.15,
+      -0.85,
+      2.5,
+      toWorldZ(320),
+      glassMaterial
     )
-    entranceMarker.position.set(0, 0.03, 6)
-    scene.add(entranceMarker)
 
-    // Add a few transparent outer windows.
-    addBox(3, 1, 0.06, -3, 1.15, -6.14, materials.glass, false)
-    addBox(3, 1, 0.06, 3, 1.15, -6.14, materials.glass, false)
+    addBox(
+      escalatorGroup,
+      0.12,
+      4.7,
+      0.15,
+      0.85,
+      2.5,
+      toWorldZ(320),
+      glassMaterial
+    )
 
-    // Responsive renderer.
+    addLabel(escalatorGroup, 'ESCALATOR', 400, 365, 5.4, 0.9)
+
+    // Add a ground grid for visual reference.
+    const grid = new THREE.GridHelper(30, 30, '#9b8068', '#c8b6a3')
+    grid.position.y = -0.28
+    scene.add(grid)
+
+    // Keep the model correctly sized when the browser changes size.
     function handleResize() {
       if (!container) return
+
       camera.aspect = container.clientWidth / container.clientHeight
       camera.updateProjectionMatrix()
       renderer.setSize(container.clientWidth, container.clientHeight)
@@ -163,6 +434,7 @@ function ThreeDExplorer() {
 
     window.addEventListener('resize', handleResize)
 
+    // Render the scene continuously so OrbitControls work smoothly.
     let animationFrame
 
     function animate() {
@@ -173,95 +445,164 @@ function ThreeDExplorer() {
 
     animate()
 
+    // Clean up Three.js resources when leaving the page.
     return () => {
       cancelAnimationFrame(animationFrame)
       window.removeEventListener('resize', handleResize)
+
       controls.dispose()
       renderer.dispose()
 
       scene.traverse((object) => {
         if (object.geometry) object.geometry.dispose()
+
+        if (object.material) {
+          const materials = Array.isArray(object.material)
+            ? object.material
+            : [object.material]
+
+          materials.forEach((material) => {
+            if (material.map) material.map.dispose()
+            material.dispose()
+          })
+        }
       })
 
       if (container.contains(renderer.domElement)) {
         container.removeChild(renderer.domElement)
       }
+
+      controlsRef.current = null
+      cameraRef.current = null
+      groundGroupRef.current = null
+      firstGroupRef.current = null
     }
   }, [])
 
-  function resetView() {
-    controlsRef.current?.reset()
+  // Show both floors or isolate the selected floor.
+  useEffect(() => {
+    if (!groundGroupRef.current || !firstGroupRef.current) return
+
+    groundGroupRef.current.visible =
+      selectedFloor === 'both' || selectedFloor === 'ground'
+
+    firstGroupRef.current.visible =
+      selectedFloor === 'both' || selectedFloor === 'first'
+  }, [selectedFloor])
+
+  function resetCamera() {
+    if (!cameraRef.current || !controlsRef.current) return
+
+    cameraRef.current.position.set(18, 17, 21)
+    controlsRef.current.target.set(0, 2.3, 0)
+    controlsRef.current.update()
   }
 
   return (
-    <>
+    <div className="min-h-screen bg-[var(--background)] text-[var(--text)]">
       <Navbar />
 
-      <main className="min-h-screen bg-[var(--background)] text-[var(--text)]">
-        <section className="border-b border-[var(--border)] bg-[var(--surface)]">
-          <div className="mx-auto max-w-7xl px-6 py-8">
-            <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
-              <div>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-[var(--primary)]">
-                  Blueprint Office Centre
-                </p>
-                <h1 className="text-2xl font-bold md:text-3xl">3D Building Explorer</h1>
-                <p className="mt-2 text-sm text-[var(--text-secondary)]">
-                  Explore the same ground-floor layout shown in the 2D navigation.
-                </p>
-              </div>
+      <section className="border-b border-[var(--border)] bg-[var(--surface)]">
+        <div className="mx-auto max-w-7xl px-5 py-6">
+          <Link
+            to="/2d-navigation"
+            className="mb-4 inline-flex items-center gap-2 text-sm text-[var(--primary)] hover:underline"
+          >
+            <ArrowLeft size={16} />
+            Back to 2D Navigation
+          </Link>
 
-              <Link to="/2d-navigation" className="inline-flex items-center gap-2 rounded-lg bg-[var(--primary)] px-5 py-3 text-white hover:opacity-90">
-                <Map size={18} />
-                Switch to 2D Navigation
-              </Link>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-[var(--primary)]">
+                Blueprint Shopping Mall
+              </p>
+
+              <h1 className="text-2xl font-bold">
+                3D Mall Explorer
+              </h1>
+
+              <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                Explore the two-floor mall in an interactive 3D view.
+              </p>
             </div>
+
+            <button
+              onClick={resetCamera}
+              className="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] px-4 py-3 text-sm font-semibold hover:bg-[var(--surface-elevated)]"
+            >
+              <RotateCcw size={17} />
+              Reset View
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <main className="mx-auto max-w-7xl px-5 py-8">
+        <section className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface-elevated)] px-5 py-4">
+            <div className="flex items-center gap-2">
+              <Layers size={19} className="text-[var(--primary)]" />
+              <h2 className="font-bold">Floor Visibility</h2>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {[
+                { id: 'both', label: 'Both Floors' },
+                { id: 'ground', label: 'Ground Floor' },
+                { id: 'first', label: 'First Floor' },
+              ].map((floor) => (
+                <button
+                  key={floor.id}
+                  onClick={() => setSelectedFloor(floor.id)}
+                  className={`rounded-lg px-3 py-2 text-sm font-semibold ${
+                    selectedFloor === floor.id
+                      ? 'bg-[var(--primary)] text-white'
+                      : 'border border-[var(--border)] hover:bg-[var(--surface)]'
+                  }`}
+                >
+                  {floor.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div
+            ref={mountRef}
+            className="h-[430px] w-full bg-[#d8c9b8] sm:h-[600px]"
+          />
+
+          <div className="flex flex-wrap items-center gap-5 border-t border-[var(--border)] px-5 py-4 text-xs text-[var(--text-secondary)]">
+            <span className="flex items-center gap-2">
+              <ZoomIn size={15} />
+              Scroll to zoom
+            </span>
+
+            <span>Drag to rotate</span>
+            <span>Right-click and drag to move</span>
           </div>
         </section>
 
-        <section className="mx-auto max-w-7xl px-6 py-8">
-          <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] p-4">
-              <div className="flex items-center gap-2">
-                <Building2 size={20} className="text-[var(--primary)]" />
-                <div>
-                  <h2 className="font-semibold">Blueprint Office Centre</h2>
-                  <p className="text-xs text-[var(--text-secondary)]">Ground Floor · 2D-matched demonstration model</p>
-                </div>
-              </div>
-
-              <button onClick={resetView} className="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] px-4 py-2 text-sm hover:bg-[var(--surface-elevated)]">
-                <RotateCcw size={16} />
-                Reset View
-              </button>
-            </div>
-
-            <div ref={mountRef} className="h-[480px] w-full sm:h-[600px]" />
-
-            <div className="border-t border-[var(--border)] p-4">
-              <p className="text-sm text-[var(--text-secondary)]">
-                Drag to rotate the building. Scroll to zoom in and out. This is a simplified 3D representation of the same room arrangement used in the 2D floor plan.
-              </p>
-            </div>
+        <section className="mt-6 grid gap-4 sm:grid-cols-3">
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
+            <p className="text-sm text-[var(--text-secondary)]">Building</p>
+            <h3 className="mt-1 font-bold">Blueprint Shopping Mall</h3>
           </div>
 
-          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-            {[
-              ['Conference Room', 'Meeting and discussion space'],
-              ['Offices 101 and 102', 'Private working spaces'],
-              ['Reception and Facilities', 'Entrance, break room and restrooms'],
-            ].map(([title, description]) => (
-              <div key={title} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
-                <h3 className="font-semibold">{title}</h3>
-                <p className="mt-2 text-sm text-[var(--text-secondary)]">{description}</p>
-              </div>
-            ))}
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
+            <p className="text-sm text-[var(--text-secondary)]">Levels</p>
+            <h3 className="mt-1 font-bold">2 Floors</h3>
+          </div>
+
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
+            <p className="text-sm text-[var(--text-secondary)]">Navigation</p>
+            <h3 className="mt-1 font-bold">Connected by Escalator</h3>
           </div>
         </section>
       </main>
 
       <Footer />
-    </>
+    </div>
   )
 }
 
