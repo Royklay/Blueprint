@@ -8,6 +8,7 @@ import TechnicalPlans from "./pages/TechnicalPlans";
 import ProtectedRoute from "./features/authentication/ProtectRoute";
 import Floors from "./pages/Floors"
 import Rooms from "./pages/Rooms";
+import Contact from "./pages/Contact";
 import { Routes, Route } from "react-router-dom";
 
 // Import our shared public layout
@@ -64,6 +65,8 @@ function App() {
       <Route path="/floors" element ={<Floors/>}/>
 
       <Route path="/rooms" element={<Rooms/>}/>
+
+      <Route path="/contact" element={<Contact/>}/>
     </Routes>
   );
 }
