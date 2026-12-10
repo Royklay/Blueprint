@@ -6,6 +6,7 @@ import ThreeDExplorer from "./pages/ThreeDExplorer";
 import AskBlueprint from "./pages/AskBlueprint";
 import TechnicalPlans from "./pages/TechnicalPlans";
 import ProtectedRoute from "./features/authentication/ProtectRoute";
+import Floors from "./pages/Floors"
 import { Routes, Route } from "react-router-dom";
 
 // Import our shared public layout
@@ -58,6 +59,8 @@ function App() {
 
       {/* Display technicalplans route */}
       <Route path="/technical-plans" element={<TechnicalPlans />} />
+
+      <Route path="/floors" element ={<Floors/>}/>
     </Routes>
   );
 }
