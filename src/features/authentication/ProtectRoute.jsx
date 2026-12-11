@@ -5,8 +5,9 @@ import { doc, getDoc } from 'firebase/firestore'
 import { useAuth } from './AuthContext'
 import { db } from '../../firebase/firebase'
 
-function ProtectedRoute() {
+function ProtectRoute() {
   const { user, loading } = useAuth()
+
   const [checkingRole, setCheckingRole] = useState(true)
   const [isProfessional, setIsProfessional] = useState(false)
 
@@ -21,17 +22,29 @@ function ProtectedRoute() {
       }
 
       try {
-        const userDocument = await getDoc(doc(db, 'users', user.uid))
+        const userDocument = await getDoc(
+          doc(db, 'users', user.uid)
+        )
 
-        if (isMounted && userDocument.exists()) {
-          const userData = userDocument.data()
-          setIsProfessional(userData.role === 'professional')
+        if (isMounted) {
+          const userData = userDocument.exists()
+            ? userDocument.data()
+            : null
+
+          setIsProfessional(
+            userData?.role === 'professional'
+          )
         }
       } catch (error) {
         console.error('Role verification failed:', error)
-        if (isMounted) setIsProfessional(false)
+
+        if (isMounted) {
+          setIsProfessional(false)
+        }
       } finally {
-        if (isMounted) setCheckingRole(false)
+        if (isMounted) {
+          setCheckingRole(false)
+        }
       }
     }
 
@@ -45,7 +58,7 @@ function ProtectedRoute() {
     }
   }, [user, loading])
 
-  // Wait until Firebase finishes checking the account and role.
+  // Wait for Firebase and the professional role check.
   if (loading || checkingRole) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -56,12 +69,12 @@ function ProtectedRoute() {
     )
   }
 
-  // Visitors who are not signed in must log in first.
+  // Not signed in? Go to login.
   if (!user) {
     return <Navigate to="/login" replace />
   }
 
-  // Signed-in visitors cannot access professional pages.
+  // Signed in as a visitor? Go to Explore.
   if (!isProfessional) {
     return <Navigate to="/explore" replace />
   }
@@ -69,4 +82,4 @@ function ProtectedRoute() {
   return <Outlet />
 }
 
-export default ProtectedRoute
+export default ProtectRoute
